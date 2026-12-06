@@ -3,11 +3,14 @@
 """
 strata_stats.py — 解析 Strata 引擎日志，输出模型调用统计 JSON（只读，不修改日志）
 
-__version__: 1.0.0
-__updated__: 2026-10-23 18:00
+__version__: 1.0
+__updated__: 2026-12-06
 __license__: MIT
 
 修订记录:
+  2026-12-06        v1.0    首个公开发布版本：合并 server log 与 engine log，输出
+                          调用数、token、速度、缓存命中、上下文分布统计（开发期
+                          历史迭代未随首次发布公开）。
   2026-10-23 18:40  v1.0.2  prompt 行格式再兼容：prefill 后新增 "N generated in X ms
                             (Y tok/s)" 段（采集为 gen_tps，单请求纯 decode 口径），
                             drafts 段位移至其后；正则三段全可选化。

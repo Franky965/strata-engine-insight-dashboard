@@ -3,23 +3,16 @@
 """
 strata_dashboard.py — Strata 引擎用量仪表盘（零依赖 HTTP 服务）
 
-__version__: 2.7.0
-__updated__: 2026-12-06 22:50
+__version__: 1.0
+__updated__: 2026-12-06
 __license__: MIT
 
 
 修订记录:
-  2026-12-06 22:50  v2.7.0  新增中英文界面切换（中文默认）：
-                          (1)【文案表】静态文案抽为 I18N 字典（zh/en），页面加
-                              「中文/EN」切换按钮；选择持久化 localStorage，并同步
-                              document.documentElement.lang（影响浏览器翻译提示）。
-                          (2)【动态渲染】KPI/健康条/明细表/图例/表头全部改为
-                              T(key, args) 查表 + {a}/{b} 占位，无硬编码文案残留。
-                          (3)【口径说明】页脚、费用口径、覆盖度提示等长说明
-                              全部进文案表，中英各自独立表述。
-                          (4)【兼容】?lang=zh|en 可预置语言（嵌入模式）；主题/
-                              嵌入/postMessage/轮询等既有行为不变；Chart 图例
-                              与轴标题随语言即时更新。
+  2026-12-06        v1.0    首个公开发布版本：整合统计、按日采集、可视化面板、
+                          预估费用与健康监控，新增中英文界面切换（中文默认）。
+                          （内部迭代开发阶段的历史版本记录未随首次发布公开，
+                          开发过程见 git 历史。）
   2026-11-18 01:05  v2.6.0  新增「预估费用」面板（页面最底部，全视图常驻）：
                           (1)【计费口径】按可配置单价（PRICING 常量）折算：
                               输入缓存命中、输入未命中、输出各按 ¥/M 计。
@@ -171,7 +164,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
-__version__ = "2.7.0"   # v2.2.0 修复：此前只在 docstring 里写版本，代码引用 NameError
+__version__ = "1.0"   # v1.0: 开源首发版本，三模块统一版本号
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import strata_stats as ss
@@ -741,7 +734,7 @@ var LANG = (function(){
 
 var I18N = {
   zh: {
-    title: 'Qwen4 引擎洞察',
+    title: 'Strata 引擎洞察',
     scopeAll: '全部历史', scopeSession: '当前会话', scopeDaily: '按日查看',
     langBtn: '中文',
     loading: '加载中…', loadingEngine: '加载引擎状态…',

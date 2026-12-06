@@ -3,12 +3,14 @@
 """
 strata_daily.py — Strata 用量按日采集器（增量落库）
 
-__version__: 1.5.2
-__updated__: 2026-11-07 23:15
+__version__: 1.0
+__updated__: 2026-12-06
 __license__: MIT
 
 
 修订记录:
+  2026-12-06        v1.0    首个公开发布版本：单日志增量 tail、SQLite(WAL) 落库、
+                          单遍聚合、legacy 回填（开发期历史迭代未随首次发布公开）。
   2026-11-07 23:15  v1.5.2  agg_rows 行数据规范化成 tuple + 整数下标
                           (1)【性能】定位到真正的瓶颈：sqlite3.Row 用字符串下标
                               取值时对 description 做**线性扫描**（15 列/次），
