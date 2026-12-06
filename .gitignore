@@ -45,6 +45,8 @@ Thumbs.db
 # Logs
 *.log
 logs/
+# ...but keep the bundled synthetic examples used for parser verification
+!examples/*.log
 
 # Local configuration
 config.local.py

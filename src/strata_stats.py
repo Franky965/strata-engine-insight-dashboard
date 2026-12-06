@@ -46,6 +46,8 @@ import re
 import statistics
 import sys
 
+__version__ = "1.0"
+
 # 日志路径：按实际部署环境配置，以下为占位示例
 DEFAULT_SERVER_LOG = "/var/log/strata/server.log"
 DEFAULT_ENGINE_LOG = "/var/log/strata/engine.log"
@@ -110,7 +112,7 @@ def parse_server_log(path, session_only):
                 "done_tps": float(m.group(3)),
                 "stop_reason": m.group(4),
                 "cancelled": m.group(5) == "True",
-                "expert_hit_pct": float(m.group(6)),
+                "expert_hit_pct": float(m.group(6)) if m.group(6) is not None else None,
             }
             if last_prompt_total is not None:
                 req["prompt_tokens"] = last_prompt_total
@@ -177,7 +179,7 @@ def agg(reqs, ans_seg):
     p_tokens = [r["prompt_tokens"] for r in with_prompt]
     c_tokens = [r["completion_tokens"] for r in done]
     done_tps = [r["done_tps"] for r in done if r["stop_reason"] == "stop"]
-    expert_hits = [r["expert_hit_pct"] for r in done]
+    expert_hits = [r["expert_hit_pct"] for r in done if r["expert_hit_pct"] is not None]
     ans_conv = [seg[-1] for seg in ans_seg if seg]
 
     reused_sum = sum(r.get("reused", 0) for r in with_prompt)
@@ -217,8 +219,8 @@ def agg(reqs, ans_seg):
         },
         "cache": {
             "prompt_reuse_pct": round(reused_sum * 100.0 / prompt_sum, 1) if prompt_sum else None,
-            "expert_hit_mean": round(statistics.mean(expert_hits), 1),
-            "expert_hit_median": round(statistics.median(expert_hits), 1),
+            "expert_hit_mean": round(statistics.mean(expert_hits), 1) if expert_hits else None,
+            "expert_hit_median": round(statistics.median(expert_hits), 1) if expert_hits else None,
         },
         "spec_drafts": {
             "accepted": d_acc, "total": d_tot,
@@ -239,7 +241,8 @@ def agg(reqs, ans_seg):
             "calls": len(br),
             "prompt_avg": round(statistics.mean([r["prompt_tokens"] for r in br])),
             "decode_tps_median": round(statistics.median(bd), 1) if bd else None,
-            "expert_hit_median": round(statistics.median([r["expert_hit_pct"] for r in br]), 1),
+            "expert_hit_median": round(statistics.median([r["expert_hit_pct"] for r in br if r["expert_hit_pct"] is not None]), 1)
+                              if [r for r in br if r["expert_hit_pct"] is not None] else None,
             "prefill_median": round(statistics.median([r["prefill_tps"] for r in br if r.get("prefill_tps")]), 1)
                               if [r for r in br if r.get("prefill_tps")] else None,
             "reuse_pct": round(br_reused * 100.0 / br_prompt, 1) if br_prompt else None,
@@ -309,6 +312,7 @@ def main():
     ap.add_argument("--session", action="store_true", help="只统计当前引擎会话")
     ap.add_argument("--format", choices=["json", "md"], default="json")
     ap.add_argument("--top", type=int, default=5)
+    ap.add_argument("--version", action="version", version=f"strata-stats {__version__}")
     args = ap.parse_args()
 
     reqs, ans_seg = parse_server_log(args.server_log, args.session)

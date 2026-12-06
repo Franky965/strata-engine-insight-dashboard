@@ -7,7 +7,7 @@ A zero-dependency engine usage insight dashboard for Strata inference engines. P
 - **Usage Statistics**: Call count, prompt/completion tokens, throughput (tok/s), context distribution, Top-N large requests
 - **Cache Hit Rate**: Expert cache hit rate, KV reuse statistics
 - **Estimated Cost**: Calculate costs based on configurable pricing (`PRICING` constant, edit to match your model/provider)
-- **Health Monitor**: Engine status, vision sidecar, disk space, GPU temperature
+- **Health Monitor**: Engine status, vision sidecar, GPU temperature, RAM/swap, database & log storage size
 - **Daily Aggregation**: Incremental log collection to SQLite with daily rollups
 - **Web Interface**: Built-in HTTP server with Chart.js visualizations, dark/light theme support, embed mode
 - **Bilingual UI**: Chinese (default) and English, switchable from the header; choice persists across reloads, and `?lang=zh|en` presets it for embedded use
@@ -88,7 +88,10 @@ Options:
   --db PATH            SQLite database path
   --engine-url URL     Engine status endpoint (default: http://127.0.0.1:8080/v1/status)
   --no-collector       Disable background collector thread
+  --version            Print version and exit
 ```
+
+The same `--version` flag is available on `strata_stats.py` and `strata_daily.py`.
 
 ### Pricing Configuration
 
@@ -139,11 +142,29 @@ strata-engine-insight-dashboard/
 │   └── chart.umd.js          # Chart.js v4.4.1 (MIT)
 ├── config/
 │   └── strata-dashboard.service  # systemd unit template
+├── examples/
+│   ├── sample_server.log     # Synthetic sample (parser verification)
+│   └── sample_engine.log     # Synthetic sample (parser verification)
 ├── tests/
 │   └── test_smoke.py         # Basic smoke tests
 ├── LICENSE                   # MIT License
 └── README.md                 # This file
 ```
+
+## Try It Without Your Logs
+
+Synthetic sample logs are bundled so you can verify the parser works before
+pointing it at real engine logs:
+
+```bash
+python3 src/strata_stats.py \
+  --server-log examples/sample_server.log \
+  --engine-log examples/sample_engine.log \
+  --format md
+```
+
+These files are fabricated for format verification only — they contain no real
+traffic, hostnames, or paths.
 
 ## Dependencies
 

@@ -141,6 +141,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import strata_stats as ss
 
+__version__ = "1.0"
 
 # 数据与日志路径：按实际部署环境配置，以下为占位示例
 DEFAULT_DB = "/var/lib/strata/strata_daily.sqlite3"
@@ -906,6 +907,7 @@ def main():
     ap.add_argument("--loop", action="store_true", help="常驻采集")
     ap.add_argument("--from", dest="date_from")
     ap.add_argument("--to", dest="date_to")
+    ap.add_argument("--version", action="version", version=f"strata-daily {__version__}")
     args = ap.parse_args()
 
     col = DailyCollector(args.db, args.server_log, args.engine_log)

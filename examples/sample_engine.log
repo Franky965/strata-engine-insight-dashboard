@@ -1,0 +1,11 @@
+# Sample Strata engine log (synthetic, for parser verification only).
+# Format matches RE_PROMPT / RE_HITRATE in src/strata_stats.py.
+# All values are fabricated; no real traffic or hostnames.
+
+filling the GPU's expert cache
+prompt 4096 tokens = 2048 reused + 2048 of 4096 read in 320 ms (12800.0 tok/s), 512 generated in 13400 ms (38.2 tok/s), drafts accepted 40 of 64
+decode expert cache hit rate: 62.5%
+starting the engine
+prompt 8192 tokens = 0 reused + 8192 read in 640 ms (12800.0 tok/s), 256 generated in 6200 ms (41.3 tok/s)
+decode expert cache hit rate: 0.0%
+prompt 2048 tokens = 1024 reused + 1024 of 2048 read in 160 ms (12800.0 tok/s), 128 generated in 9100 ms (14.1 tok/s), drafts accepted 12 of 64

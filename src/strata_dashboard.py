@@ -171,7 +171,8 @@ import strata_stats as ss
 import strata_daily as sd
 
 HERE = Path(__file__).resolve().parent
-STATIC_DIR = HERE / "static"
+# static/ 在仓库根目录（与 src/ 同级），不在 src/ 下
+STATIC_DIR = (HERE.parent / "static") if (HERE.parent / "static").is_dir() else (HERE / "static")
 DB_PATH = sd.DEFAULT_DB
 
 # 允许的 scope 白名单。未知值必须 400，不能静默降级。
@@ -1555,6 +1556,7 @@ def main():
     ap.add_argument("--engine-url", default=ENGINE_URL,
                     help="引擎 /v1/status 地址（引擎换端口时改这里，不必改代码）")
     ap.add_argument("--no-collector", action="store_true", help="不启动后台按日采集线程")
+    ap.add_argument("--version", action="version", version=f"strata-dashboard {__version__}")
     args = ap.parse_args()
 
     DB_PATH = args.db

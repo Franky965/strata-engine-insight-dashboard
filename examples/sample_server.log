@@ -1,0 +1,13 @@
+# Sample Strata server log (synthetic, for parser verification only).
+# Format matches RE_DONE / RE_ANSWERING / RE_READING in src/strata_stats.py.
+# All values are fabricated; no real traffic or hostnames.
+
+starting the engine
+reading the prompt: 1,024 of 4,096 tokens
+answering: 512 of max 2048 tokens, 38.2 tok/s, 13 s
+done: 512 tokens in 13.4 s (38.2 tok/s) (stop, cancel=false), expert cache 62.5% hit
+reading the prompt: 2,048 of 8,192 tokens
+answering: 256 of max 1024 tokens, 41.0 tok/s, 6 s
+done: 256 tokens in 6.2 s (41.3 tok/s) (stop, cancel=false)
+reading the prompt: 512 of 2,048 tokens
+done: 128 tokens in 9.1 s (14.1 tok/s) (cancelled, cancel=true)
