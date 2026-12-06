@@ -3,12 +3,23 @@
 """
 strata_dashboard.py — Strata 引擎用量仪表盘（零依赖 HTTP 服务）
 
-__version__: 2.6.0
-__updated__: 2026-11-18 01:05
+__version__: 2.7.0
+__updated__: 2026-12-06 22:50
 __license__: MIT
 
 
 修订记录:
+  2026-12-06 22:50  v2.7.0  新增中英文界面切换（中文默认）：
+                          (1)【文案表】静态文案抽为 I18N 字典（zh/en），页面加
+                              「中文/EN」切换按钮；选择持久化 localStorage，并同步
+                              document.documentElement.lang（影响浏览器翻译提示）。
+                          (2)【动态渲染】KPI/健康条/明细表/图例/表头全部改为
+                              T(key, args) 查表 + {a}/{b} 占位，无硬编码文案残留。
+                          (3)【口径说明】页脚、费用口径、覆盖度提示等长说明
+                              全部进文案表，中英各自独立表述。
+                          (4)【兼容】?lang=zh|en 可预置语言（嵌入模式）；主题/
+                              嵌入/postMessage/轮询等既有行为不变；Chart 图例
+                              与轴标题随语言即时更新。
   2026-11-18 01:05  v2.6.0  新增「预估费用」面板（页面最底部，全视图常驻）：
                           (1)【计费口径】按可配置单价（PRICING 常量）折算：
                               输入缓存命中、输入未命中、输出各按 ¥/M 计。
@@ -160,7 +171,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
-__version__ = "2.6.0"   # v2.2.0 修复：此前只在 docstring 里写版本，代码引用 NameError
+__version__ = "2.7.0"   # v2.2.0 修复：此前只在 docstring 里写版本，代码引用 NameError
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import strata_stats as ss
@@ -556,12 +567,12 @@ def start_collector():
     _collector = t
 
 
-HTML = """<!DOCTYPE html>
+HTML = r"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Qwen4 引擎洞察</title>
+<title>Strata Engine Insight</title>
 <script src="/static/chart.umd.js" onerror="this.remove();var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js';document.head.appendChild(s);"></script>
 <style>
   :root{
@@ -643,15 +654,18 @@ HTML = """<!DOCTYPE html>
 <body>
 <div class="wrap">
   <header>
-    <h1>Qwen4 引擎洞察 <small id="stamp"></small></h1>
+    <h1><span id="h1Text"></span> <small id="stamp"></small></h1>
     <div class="tabs">
-      <button class="tab on" data-scope="all" onclick="setScope(this)">全部历史</button>
-      <button class="tab" data-scope="session" onclick="setScope(this)">当前会话</button>
-      <button class="tab" data-scope="daily" onclick="setScope(this)">按日查看</button>
+      <button class="tab on" data-scope="all" onclick="setScope(this)" data-i18n="scopeAll">全部历史</button>
+      <button class="tab" data-scope="session" onclick="setScope(this)" data-i18n="scopeSession">当前会话</button>
+      <button class="tab" data-scope="daily" onclick="setScope(this)" data-i18n="scopeDaily">按日查看</button>
+    </div>
+    <div class="tabs" style="margin-left:auto">
+      <button class="tab" id="langBtn" onclick="toggleLang()">EN</button>
     </div>
   </header>
 
-  <div class="health" id="health"><span class="dot" id="hdot"></span><span>加载引擎状态…</span></div>
+  <div class="health" id="health"><span class="dot" id="hdot"></span><span data-i18n="loadingEngine">加载引擎状态…</span></div>
   <div class="banner" id="banner"></div>
 
   <div class="kpis" id="kpis"></div>
@@ -659,50 +673,48 @@ HTML = """<!DOCTYPE html>
   <!-- 全部历史 / 当前会话 -->
   <div id="viewDefault">
     <div class="grid2">
-      <div class="panel"><h2>上下文分档 <small>调用数 / decode 速度 / prefill 速度</small></h2><div class="chartbox"><canvas id="c1"></canvas></div></div>
-      <div class="panel"><h2>Token 构成与比率 <small>总量看数值，比率看进度条</small></h2>
-        <div class="sect">总量（绝对值）</div>
+      <div class="panel"><h2 data-i18n="pBuckets">上下文分档</h2><div class="chartbox"><canvas id="c1"></canvas></div></div>
+      <div class="panel"><h2 data-i18n="pTokens">Token 构成与比率</h2>
+        <div class="sect" data-i18n="sectTotals">总量（绝对值）</div>
         <div id="tokenTotals"></div>
-        <div class="sect">比率（百分比）</div>
+        <div class="sect" data-i18n="sectRatios">比率（百分比）</div>
         <div id="tokenRatios"></div>
         <div class="note" id="coverageNote"></div>
       </div>
     </div>
     <div class="grid2">
-      <div class="panel"><h2>速度对照 <small>当前 vs 0.1.44 历史基线</small></h2><div class="chartbox"><canvas id="c2"></canvas></div></div>
-      <div class="panel"><h2>Top 请求 <small>按 prompt 大小</small></h2><div class="scroll" style="max-height:280px"><table id="toptbl"></table></div></div>
+      <div class="panel"><h2 data-i18n="pSpeed">速度对照</h2><div class="chartbox"><canvas id="c2"></canvas></div></div>
+      <div class="panel"><h2 data-i18n="pTop">Top 请求</h2><div class="scroll" style="max-height:280px"><table id="toptbl"></table></div></div>
     </div>
-    <div class="panel" style="margin-bottom:16px"><h2>最近请求 <small>按完成顺序</small></h2><div class="scroll" style="max-height:260px"><table id="recenttbl"></table></div></div>
+    <div class="panel" style="margin-bottom:16px"><h2 data-i18n="pRecent">最近请求</h2><div class="scroll" style="max-height:260px"><table id="recenttbl"></table></div></div>
   </div>
 
   <!-- 按日查看 -->
   <div id="viewDaily" style="display:none">
     <div class="panel" style="margin-bottom:12px">
-      <h2>按日查看</h2>
+      <h2 data-i18n="scopeDaily">按日查看</h2>
       <div class="date-range">
-        <label>起始 <input type="date" id="dailyStart" onchange="onDailyRange()"></label>
-        <label>结束 <input type="date" id="dailyEnd" onchange="onDailyRange()"></label>
-        <button class="tab" onclick="resetDailyRange()">重置</button>
+        <label><span data-i18n="lblFrom">起始</span> <input type="date" id="dailyStart" onchange="onDailyRange()"></label>
+        <label><span data-i18n="lblTo">结束</span> <input type="date" id="dailyEnd" onchange="onDailyRange()"></label>
+        <button class="tab" onclick="resetDailyRange()" data-i18n="btnReset">重置</button>
         <span style="font-size:11px;color:var(--tx3)" id="dailyOrigin"></span>
       </div>
-      <div class="note">按日数据由后台增量采集器实时落库。因引擎日志本身<b>不带时间戳</b>，历史调用无法按日回溯，
-        故按日数据自采集器启用之日起累积（见上方起点），未对历史编造日期。prefill / 草稿接受 / KV 复用
-        仅覆盖 engine log 当前会话段（引擎重启即清空）。</div>
+      <div class="note" data-i18n="dailyNote">按日数据由后台增量采集器实时落库。因引擎日志本身不带时间戳，历史调用无法按日回溯，故按日数据自采集器启用之日起累积（见上方起点），未对历史编造日期。</div>
     </div>
     <div class="daily-grid">
-      <div class="panel"><h2>每日调用量 &amp; Token 总量</h2><div class="chartbox"><canvas id="d1"></canvas></div></div>
-      <div class="panel"><h2>每日 Decode 速度 &amp; Prefill 速度</h2><div class="chartbox"><canvas id="d2"></canvas></div></div>
+      <div class="panel"><h2 data-i18n="pDailyCalls">每日调用量 &amp; Token 总量</h2><div class="chartbox"><canvas id="d1"></canvas></div></div>
+      <div class="panel"><h2 data-i18n="pDailySpeeds">每日 Decode 速度 &amp; Prefill 速度</h2><div class="chartbox"><canvas id="d2"></canvas></div></div>
     </div>
     <div class="daily-grid">
-      <div class="panel"><h2>每日 Prefill 速度 &amp; 取消率</h2><div class="chartbox"><canvas id="d3"></canvas></div></div>
-      <div class="panel"><h2>每日草稿接受率 &amp; KV 复用率</h2><div class="chartbox"><canvas id="d4"></canvas></div></div>
+      <div class="panel"><h2 data-i18n="pDailyCancel">每日 Prefill 速度 &amp; 取消率</h2><div class="chartbox"><canvas id="d3"></canvas></div></div>
+      <div class="panel"><h2 data-i18n="pDailyRates">每日草稿接受率 &amp; KV 复用率</h2><div class="chartbox"><canvas id="d4"></canvas></div></div>
     </div>
-    <div class="panel"><h2>每日明细表</h2><div class="scroll" style="max-height:340px"><table id="dailytbl"></table></div></div>
+    <div class="panel"><h2 data-i18n="pDailyTable">每日明细表</h2><div class="scroll" style="max-height:340px"><table id="dailytbl"></table></div></div>
   </div>
 
   <!-- 预估费用（v2.6.0：全视图常驻，页面最底部） -->
   <div class="panel" id="billingPanel" style="margin-bottom:16px">
-    <h2>预估费用 <small>按可配置单价折算 · 全部历史（含 legacy）</small></h2>
+    <h2 data-i18n="pBilling">预估费用</h2>
     <div class="kpis" id="billingKpis" style="margin:0 0 12px"></div>
     <div class="chartbox" style="height:260px"><canvas id="cBill"></canvas></div>
     <div class="scroll" style="max-height:340px;margin-top:12px"><table id="billtbl"></table></div>
@@ -710,15 +722,197 @@ HTML = """<!DOCTYPE html>
   </div>
 
   <footer>
-    <span class="dot" id="statusdot"></span><span id="status">加载中…</span><br>
-    口径：decode 稳态取 answering 收敛值；prefill 仅 &gt;3K 请求；prompt 复用率与草稿接受率仅覆盖 engine log
-    当前会话段（引擎重启后该段清空），界面上以橙色标注覆盖度。
-    基线：0.1.44/cuda11 = done 39.5 中位 / 38.2 稳态。
+    <span class="dot" id="statusdot"></span><span id="status" data-i18n="loading">加载中…</span><br>
+    <span data-i18n="footNote">口径：decode 稳态取 answering 收敛值；prefill 仅 &gt;3K 请求；prompt 复用率与草稿接受率仅覆盖 engine log 当前会话段（引擎重启后该段清空），界面上以橙色标注覆盖度。基线：0.1.44/cuda11 = done 39.5 中位 / 38.2 稳态。</span>
   </footer>
 </div>
 <script>
 var SCOPE = 'all', PAUSED = false, C1 = null, C2 = null, D1=null,D2=null,D3=null,D4=null,CBILL=null;
 var TIMER = null, LAST_OK = null, FAIL_N = 0, INFLIGHT = false;
+
+/* ---------- v2.7.0：i18n 中英文 ---------- */
+var LANG_KEY = 'strata.dash.lang';
+var LANG = (function(){
+  var forced = (typeof STRATA_LANG_FORCE !== 'undefined') ? STRATA_LANG_FORCE : null;
+  if(forced === 'zh' || forced === 'en') return forced;   // ?lang= 预置优先
+  try{ var v = localStorage.getItem(LANG_KEY); if(v === 'en' || v === 'zh') return v; }catch(e){}
+  return (navigator.language || 'zh').toLowerCase().indexOf('zh') === 0 ? 'zh' : 'en';
+})();
+
+var I18N = {
+  zh: {
+    title: 'Qwen4 引擎洞察',
+    scopeAll: '全部历史', scopeSession: '当前会话', scopeDaily: '按日查看',
+    langBtn: '中文',
+    loading: '加载中…', loadingEngine: '加载引擎状态…',
+    updated: '更新于',
+    engine: '引擎', model: '模型', loaded: '已加载', notLoaded: '未加载',
+    uptime: '运行时长', inFlight: '在途', totalRequests: '累计请求',
+    vram: '显存', memory: '内存', visionSidecar: '视觉侧车',
+    alive: '存活', processMissing: '进程缺失',
+    db: '库', logs: '日志', rotated: '轮转', copies: '份',
+    dailyCollect: '按日采集', rows: '条', to: '至', collectError: '采集异常', collectStale: '采集停摆',
+    engineUnreachable: '引擎状态不可达',
+    pBuckets: '上下文分档', pBucketsSub: '调用数 / decode 速度 / prefill 速度',
+    pTokens: 'Token 构成与比率', pTokensSub: '总量看数值，比率看进度条',
+    sectTotals: '总量（绝对值）', sectRatios: '比率（百分比）',
+    pSpeed: '速度对照', pSpeedSub: '当前 vs 0.1.44 历史基线',
+    pTop: 'Top 请求', pTopSub: '按 prompt 大小',
+    pRecent: '最近请求', pRecentSub: '按完成顺序',
+    lblFrom: '起始', lblTo: '结束', btnReset: '重置',
+    dailyNote: '按日数据由后台增量采集器实时落库。因引擎日志本身不带时间戳，历史调用无法按日回溯，故按日数据自采集器启用之日起累积（见上方起点），未对历史编造日期。prefill / 草稿接受 / KV 复用仅覆盖 engine log 当前会话段（引擎重启即清空）。',
+    pDailyCalls: '每日调用量 & Token 总量', pDailySpeeds: '每日 Decode 速度 & Prefill 速度',
+    pDailyCancel: '每日 Prefill 速度 & 取消率', pDailyRates: '每日草稿接受率 & KV 复用率',
+    pDailyTable: '每日明细表',
+    pBilling: '预估费用', pBillingSub: '按可配置单价折算 · 全部历史（含 legacy）',
+    footNote: '口径：decode 稳态取 answering 收敛值；prefill 仅 >3K 请求；prompt 复用率与草稿接受率仅覆盖 engine log 当前会话段（引擎重启后该段清空），界面上以橙色标注覆盖度。基线：0.1.44/cuda11 = done 39.5 中位 / 38.2 稳态。',
+    normalStatus: '正常', autoRefresh: '每 30s 自动刷新',
+    refreshFail: '刷新失败', consecutiveFail: '次连续失败',
+    bannerFail: '数据刷新失败（第 {a} 次）：{b}',
+    bannerAge: '。当前展示的是 {a} 秒前的旧数据。', bannerNoData: '。尚无成功数据。',
+    noData: '无数据', noDataSub: '当前范围没有请求记录',
+    noDataDaily: '采集器启用后暂无新请求，或所选范围无记录',
+    callsTotal: '调用总数', cancelled: '取消', tokenTotal: 'Token 合计',
+    prompt: 'prompt', output: '输出',
+    decodeSteady: 'Decode 稳态', doneMedian: 'done 中位', samples: '样本',
+    prefillGt3k: 'Prefill（>3K）', ttft: '首 Token 等待（估算）',
+    prefillAvg: 'Prefill 均值', median: '中位',
+    noEngineData: 'engine 段无数据',
+    promptTotal: 'prompt 总量', promptAvg: 'prompt 均值', promptMax: 'prompt 峰值',
+    completionTotal: 'completion 总量', completionAvg: 'completion 均值',
+    total: '合计', ttftVal: '中位 {a}s · p90 {b}s',
+    reuseKV: 'prompt 复用（KV）', draftAccept: '草稿接受率',
+    prefillMedian400: 'Prefill 中位/400基线', enginePair: 'prompt 明细 engine 配对',
+    coverageNote: 'prompt 总数覆盖 {a}（有 prompt 总数的调用 / 总调用）；engine 明细配对 {b} 次，仅覆盖 engine log 当前会话段。',
+    onlyEngineSeg: '仅覆盖 engine 段 {a} 次',
+    chartCalls: '调用数', chartDecode: 'decode tok/s', chartPrefill: 'prefill tok/s',
+    chartTokenM: 'Token (M)', chartDecodeSteady: 'Decode 稳态',
+    chartPrefillMedian: 'Prefill 中位', chartCancelRate: '取消率 %',
+    chartDraftRate: '草稿接受率 %', chartKvRate: 'KV 复用率 %',
+    lblDoneMedian: 'done 中位', lblDecodeSteady: 'decode 稳态',
+    lblPrefillMedian: 'prefill 中位', lblBaseline: '0.1.44 基线',
+    thIdx: '#', thPrompt: 'prompt', thOutput: '输出', thDecode: 'decode',
+    thPrefill: 'prefill', thWall: '墙钟', thStatus: '状态',
+    statusCancelled: '取消', statusDone: '完成',
+    days: '天', hours: '时', mins: '分',
+    dailyDays: '区间天数', avgDecode: '平均 Decode 稳态', avgPrefill: '平均 Prefill',
+    avgCancelRate: '平均取消率', daysWithSamples: '仅计有样本的天',
+    collectOrigin: '采集起点：', collectorNotInit: '采集器尚未初始化',
+    thDate: '日期', thCalls: '调用数', thCancel: '取消', thCancelRate: '取消率',
+    thCompletion: 'Completion', thTotalToken: '总 Token',
+    thDecodeSteady: 'Decode 稳态', thTtft: 'TTFT 估算', thDraft: '草稿', thKvReuse: 'KV 复用',
+    billTotal: '预估费用合计', billAllHistory: '全部历史 {a} 天（另含 legacy 回填）',
+    billAvg: '日均', billAvgSub: '按有记录的天平均',
+    billMax: '最高单日', billInHit: '输入·命中', billInMiss: '输入·未命中', billOut: '输出',
+    chartDayCost: '当日费用 ¥', chartCumCost: '累计 ¥',
+    thDay: '日期', thCall: '调用', thKvReuse: 'KV 复用',
+    thInHitCost: '输入命中费', thInMissCost: '输入未命中费', thOutCost: '输出费',
+    thDayTotal: '当日合计', thCum: '累计',
+    legacyRow: 'legacy（历史回填，无日期）',
+    billNote: '口径：{a} {b} 单价（输入命中 ¥{c}/M、输入未命中 ¥{d}/M、输出 ¥{e}/M，{f} 生效，来源 {g}）。映射：prompt→输入，KV 复用→命中输入，prompt−复用→未命中输入，输出→输出。全部请求一律按空闲价，不按真实时段区分。reused 缺失按未命中计（保守上界）；legacy 行为采集器启用前的日志回填，无法按日回溯，单独列在表尾。{h}本表为本地自算预估，仅对标参照，非任何官方账单。',
+    billNoPrompt: '另有 {a} 条缺 prompt 总数的请求只计了输出费。',
+    billFail: '计费数据加载失败：', billUnavailable: '计费不可用：'
+  },
+  en: {
+    title: 'Strata Engine Insight',
+    scopeAll: 'All History', scopeSession: 'Current Session', scopeDaily: 'Daily',
+    langBtn: 'EN',
+    loading: 'Loading…', loadingEngine: 'Loading engine status…',
+    updated: 'Updated',
+    engine: 'Engine', model: 'Model', loaded: 'Loaded', notLoaded: 'Not loaded',
+    uptime: 'Uptime', inFlight: 'In flight', totalRequests: 'Total requests',
+    vram: 'VRAM', memory: 'Memory', visionSidecar: 'Vision sidecar',
+    alive: 'Alive', processMissing: 'Process missing',
+    db: 'DB', logs: 'Logs', rotated: 'Rotated', copies: 'files',
+    dailyCollect: 'Daily collector', rows: 'rows', to: 'to', collectError: 'Collect error', collectStale: 'Collector stale',
+    engineUnreachable: 'Engine status unreachable',
+    pBuckets: 'Context Buckets', pBucketsSub: 'Calls / decode speed / prefill speed',
+    pTokens: 'Token Mix & Ratios', pTokensSub: 'Totals as numbers, ratios as bars',
+    sectTotals: 'Totals (absolute)', sectRatios: 'Ratios (%)',
+    pSpeed: 'Speed Comparison', pSpeedSub: 'Current vs 0.1.44 historical baseline',
+    pTop: 'Top Requests', pTopSub: 'By prompt size',
+    pRecent: 'Recent Requests', pRecentSub: 'By completion order',
+    lblFrom: 'From', lblTo: 'To', btnReset: 'Reset',
+    dailyNote: 'Daily data is collected incrementally into SQLite by a background collector. Engine logs carry no timestamps, so historical calls cannot be back-traced by day; daily data accumulates from the day the collector was enabled (see origin above). Prefill / draft acceptance / KV reuse only cover the current session segment of the engine log (cleared on engine restart).',
+    pDailyCalls: 'Daily Calls & Token Volume', pDailySpeeds: 'Daily Decode & Prefill Speed',
+    pDailyCancel: 'Daily Prefill Speed & Cancel Rate', pDailyRates: 'Daily Draft Acceptance & KV Reuse',
+    pDailyTable: 'Daily Detail Table',
+    pBilling: 'Estimated Cost', pBillingSub: 'Configurable pricing · all history (incl. legacy)',
+    footNote: 'Notes: decode steady value taken from converged answering; prefill counts requests >3K tokens only; prompt reuse rate and draft acceptance only cover the current session segment of the engine log (cleared on restart), coverage marked in orange. Baseline: 0.1.44/cuda11 = done 39.5 median / 38.2 steady.',
+    normalStatus: 'OK', autoRefresh: 'auto refresh every 30s',
+    refreshFail: 'Refresh failed', consecutiveFail: 'consecutive failures',
+    bannerFail: 'Data refresh failed (attempt {a}): {b}',
+    bannerAge: '. Showing data from {a} seconds ago.', bannerNoData: '. No successful data yet.',
+    noData: 'No data', noDataSub: 'No requests in current scope',
+    noDataDaily: 'No new requests since collector started, or no records in selected range',
+    callsTotal: 'Total Calls', cancelled: 'Cancelled', tokenTotal: 'Token Total',
+    prompt: 'prompt', output: 'output',
+    decodeSteady: 'Decode Steady', doneMedian: 'done median', samples: 'samples',
+    prefillGt3k: 'Prefill (>3K)', ttft: 'TTFT (est.)',
+    prefillAvg: 'Prefill Avg', median: 'median',
+    noEngineData: 'No engine-segment data',
+    promptTotal: 'Prompt total', promptAvg: 'Prompt avg', promptMax: 'Prompt max',
+    completionTotal: 'Completion total', completionAvg: 'Completion avg',
+    total: 'Total', ttftVal: 'median {a}s · p90 {b}s',
+    reuseKV: 'Prompt reuse (KV)', draftAccept: 'Draft acceptance',
+    prefillMedian400: 'Prefill median /400 base', enginePair: 'Prompt detail engine-paired',
+    coverageNote: 'Prompt total covers {a} (calls with prompt total / all calls); engine detail paired {b} times, covering only the current session segment of the engine log.',
+    onlyEngineSeg: 'Engine segment only, {a} calls',
+    chartCalls: 'Calls', chartDecode: 'decode tok/s', chartPrefill: 'prefill tok/s',
+    chartTokenM: 'Token (M)', chartDecodeSteady: 'Decode Steady',
+    chartPrefillMedian: 'Prefill Median', chartCancelRate: 'Cancel rate %',
+    chartDraftRate: 'Draft accept %', chartKvRate: 'KV reuse %',
+    lblDoneMedian: 'done median', lblDecodeSteady: 'decode steady',
+    lblPrefillMedian: 'prefill median', lblBaseline: '0.1.44 baseline',
+    thIdx: '#', thPrompt: 'prompt', thOutput: 'output', thDecode: 'decode',
+    thPrefill: 'prefill', thWall: 'wall', thStatus: 'Status',
+    statusCancelled: 'cancelled', statusDone: 'done',
+    days: 'd', hours: 'h', mins: 'm',
+    dailyDays: 'Days in range', avgDecode: 'Avg Decode Steady', avgPrefill: 'Avg Prefill',
+    avgCancelRate: 'Avg Cancel Rate', daysWithSamples: 'Days with samples only',
+    collectOrigin: 'Collector origin: ', collectorNotInit: 'Collector not initialized',
+    thDate: 'Date', thCalls: 'Calls', thCancel: 'Cancel', thCancelRate: 'Cancel rate',
+    thCompletion: 'Completion', thTotalToken: 'Total tokens',
+    thDecodeSteady: 'Decode steady', thTtft: 'TTFT est.', thDraft: 'Draft', thKvReuse: 'KV reuse',
+    billTotal: 'Estimated Total', billAllHistory: '{a} days of history (plus legacy backfill)',
+    billAvg: 'Daily Avg', billAvgSub: 'Averaged over recorded days',
+    billMax: 'Peak Day', billInHit: 'Input·hit', billInMiss: 'Input·miss', billOut: 'Output',
+    chartDayCost: 'Daily cost ¥', chartCumCost: 'Cumulative ¥',
+    thDay: 'Date', thCall: 'Calls', thKvReuse: 'KV reuse',
+    thInHitCost: 'Input hit cost', thInMissCost: 'Input miss cost', thOutCost: 'Output cost',
+    thDayTotal: 'Day total', thCum: 'Cumulative',
+    legacyRow: 'legacy (backfilled, no date)',
+    billNote: 'Pricing: {a} {b} (input hit ¥{c}/M, input miss ¥{d}/M, output ¥{e}/M, effective {f}, source {g}). Mapping: prompt→input, KV reuse→hit input, prompt−reuse→miss input, completion→output. All requests priced at the flat rate, no time-of-day distinction. Missing reused counts as miss (conservative upper bound); legacy rows are log backfill from before the collector was enabled and cannot be dated, listed separately at the end. {h}This is a locally computed estimate for reference only, not any official bill.',
+    billNoPrompt: '{a} requests without prompt total were charged output cost only.',
+    billFail: 'Billing load failed: ', billUnavailable: 'Billing unavailable: '
+  }
+};
+
+function T(key, args){
+  var s = (I18N[LANG] && I18N[LANG][key]) || (I18N.zh[key]) || key;
+  if(args) s = s.replace(/\{(\w)\}/g, function(_, k){ return args[k] != null ? args[k] : ''; });
+  return s;
+}
+function applyLang(){
+  document.documentElement.lang = (LANG === 'zh') ? 'zh-CN' : 'en';
+  document.title = T('title');
+  document.getElementById('h1Text').textContent = T('title');
+  document.getElementById('langBtn').textContent = T('langBtn');
+  document.querySelectorAll('[data-i18n]').forEach(function(el){
+    var k = el.getAttribute('data-i18n');
+    if(I18N[LANG][k] != null) el.textContent = I18N[LANG][k];
+  });
+  try{ localStorage.setItem(LANG_KEY, LANG); }catch(e){}
+}
+var LAST = { stats: null, health: null, billing: null };  // 语言切换时免网络重渲染
+function toggleLang(){
+  LANG = (LANG === 'zh') ? 'en' : 'zh';
+  applyLang();
+  if(LAST.stats){ if(SCOPE === 'daily') renderDaily(LAST.stats); else renderDefault(LAST.stats); }
+  if(LAST.health) renderHealth(LAST.health);
+  if(LAST.billing) renderBilling(LAST.billing);
+  stamp();
+}
 
 /* v2.5.0（③）：scope 与日期区间持久化。此前 SCOPE 只是内存变量，刷新、
    主题切换重载、重开页面都会回落到「全部历史」，筛选条件白设一遍。 */
@@ -807,29 +1001,29 @@ function showBanner(msg){
 }
 function stamp(){
   document.getElementById('stamp').textContent =
-    '更新于 ' + new Date().toLocaleTimeString('zh-CN');
+    T('updated') + ' ' + new Date().toLocaleTimeString(LANG === 'zh' ? 'zh-CN' : 'en-US');
 }
 
 /* ---------- 健康条 ---------- */
 function renderHealth(h){
   var el = document.getElementById('health');
-  if(!h || h.error){ el.innerHTML = '<span class="dot bad"></span>引擎状态不可达'; return; }
+  if(!h || h.error){ el.innerHTML = '<span class="dot bad"></span>' + T('engineUnreachable'); return; }
   var parts = [];
   var loaded = h.loaded;
   parts.push('<span class="dot' + (loaded?'':' bad') + '"></span>');
-  parts.push('引擎 <b>' + esc(h.engine || '?') + '</b>');
-  parts.push('<span class="pill ' + (loaded?'ok':'bad') + '">' + (loaded?'已加载':'未加载') + '</span>');
+  parts.push(T('engine') + ' <b>' + esc(h.engine || '?') + '</b>');
+  parts.push('<span class="pill ' + (loaded?'ok':'bad') + '">' + (loaded?T('loaded'):T('notLoaded')) + '</span>');
   parts.push('<span class="sep"></span>');
-  parts.push('模型 <b>' + esc(h.model || '?') + '</b>');
+  parts.push(T('model') + ' <b>' + esc(h.model || '?') + '</b>');
   parts.push('<span class="sep"></span>');
-  parts.push('运行时长 <b>' + fmtDur(h.uptime_s) + '</b>');
+  parts.push(T('uptime') + ' <b>' + fmtDur(h.uptime_s) + '</b>');
   parts.push('<span class="sep"></span>');
-  parts.push('在途 <b>' + (h.in_flight==null?'-':h.in_flight) + '</b>');
+  parts.push(T('inFlight') + ' <b>' + (h.in_flight==null?'-':h.in_flight) + '</b>');
   parts.push('<span class="sep"></span>');
-  parts.push('累计请求 <b>' + fmt(h.requests) + '</b>');
+  parts.push(T('totalRequests') + ' <b>' + fmt(h.requests) + '</b>');
   if(h.gpu){
     parts.push('<span class="sep"></span>');
-    parts.push(esc(h.gpu.name) + ' <b>' + h.gpu.temp_c + '°C</b> · 显存 <b>' +
+    parts.push(esc(h.gpu.name) + ' <b>' + h.gpu.temp_c + '°C</b> · ' + T('vram') + ' <b>' +
       fmt(h.gpu.mem_used_mib) + '/' + fmt(h.gpu.mem_total_mib) + ' MiB</b>');
   }
   if(h.host){
@@ -837,24 +1031,24 @@ function renderHealth(h){
     // swap >6 GiB 标红（conversation cache 的内存代价监控点）
     var swapBad = hs.swap_used_gib != null && hs.swap_used_gib > 6;
     parts.push('<span class="sep"></span>');
-    parts.push('内存 <b>' + hs.ram_used_gib + '/' + hs.ram_total_gib + ' GiB</b>' +
+    parts.push(T('memory') + ' <b>' + hs.ram_used_gib + '/' + hs.ram_total_gib + ' GiB</b>' +
       ' · swap <b class="' + (swapBad?'warn':'') + '">' + hs.swap_used_gib + '/' + hs.swap_total_gib + ' GiB</b>');
   }
   // v2.3.0（⑤）：视觉侧车进程存活（独立于主引擎的 strata-vision，挂了图像输入静默 404）
   if(h.vision_sidecar && h.vision_sidecar.checked){
     parts.push('<span class="sep"></span>');
-    parts.push('视觉侧车 <span class="pill ' + (h.vision_sidecar.alive?'ok':'bad') + '">' +
-      (h.vision_sidecar.alive ? ('存活' + (h.vision_sidecar.rss_mib ? ' ' + fmt(h.vision_sidecar.rss_mib) + 'MiB' : '')) : '进程缺失') + '</span>');
+    parts.push(T('visionSidecar') + ' <span class="pill ' + (h.vision_sidecar.alive?'ok':'bad') + '">' +
+      (h.vision_sidecar.alive ? (T('alive') + (h.vision_sidecar.rss_mib ? ' ' + fmt(h.vision_sidecar.rss_mib) + 'MiB' : '')) : T('processMissing')) + '</span>');
   }
   // v2.3.0（⑥）：存储面板——sqlite 体积 + 日志轮转份数（验证 logrotate 真在轮转）
   if(h.storage){
     var sb = h.storage, parts2 = [];
-    if(sb.sqlite) parts2.push('库 <b>' + (sb.sqlite.db_bytes/1048576).toFixed(1) + 'MB</b>');
+    if(sb.sqlite) parts2.push(T('db') + ' <b>' + (sb.sqlite.db_bytes/1048576).toFixed(1) + 'MB</b>');
     if(sb.logs){
       var act = sb.logs.active || {}, keys = Object.keys(act), actSum = 0;
       keys.forEach(function(k){ actSum += act[k]; });
-      parts2.push('日志 <b>' + (actSum/1048576).toFixed(1) + 'MB</b>' +
-        ' · 轮转 <b>' + (sb.logs.rotated ? sb.logs.rotated.count : 0) + '</b> 份');
+      parts2.push(T('logs') + ' <b>' + (actSum/1048576).toFixed(1) + 'MB</b>' +
+        ' · ' + T('rotated') + ' <b>' + (sb.logs.rotated ? sb.logs.rotated.count : 0) + '</b> ' + T('copies'));
     }
     if(parts2.length){
       parts.push('<span class="sep"></span>');
@@ -864,10 +1058,10 @@ function renderHealth(h){
   if(h.collector){
     var c = h.collector;
     parts.push('<span class="sep"></span>');
-    parts.push('按日采集 <b>' + fmt(c.rows) + '</b> 条' +
-      (c.last_day ? '（至 ' + esc(c.last_day) + '）' : '') +
-      (c.last_error ? ' <span class="pill bad">采集异常</span>' : '') +
-      (c.stale ? ' <span class="pill bad">采集停摆 ' + (c.stale_secs==null?'':fmt(c.stale_secs)+'s') + '</span>' : ''));
+    parts.push(T('dailyCollect') + ' <b>' + fmt(c.rows) + '</b> ' + T('rows') +
+      (c.last_day ? '(' + T('to') + ' ' + esc(c.last_day) + ')' : '') +
+      (c.last_error ? ' <span class="pill bad">' + T('collectError') + '</span>' : '') +
+      (c.stale ? ' <span class="pill bad">' + T('collectStale') + ' ' + (c.stale_secs==null?'':fmt(c.stale_secs)+'s') + '</span>' : ''));
   }
   el.innerHTML = parts.join(' ');
 }
@@ -875,9 +1069,14 @@ function fmtDur(s){
   if(s==null) return '-';
   s = Math.floor(s);
   var d = Math.floor(s/86400), h = Math.floor(s%86400/3600), m = Math.floor(s%3600/60);
-  if(d) return d + '天 ' + h + '时';
-  if(h) return h + '时 ' + m + '分';
-  return m + '分';
+  if(LANG === 'zh'){
+    if(d) return d + '天 ' + h + '时';
+    if(h) return h + '时 ' + m + '分';
+    return m + '分';
+  }
+  if(d) return d + T('days') + ' ' + h + T('hours');
+  if(h) return h + T('hours') + ' ' + m + T('mins');
+  return m + T('mins');
 }
 
 /* ---------- 主加载 ---------- */
@@ -899,22 +1098,24 @@ function load(){
     return r.json();
   }).then(function(d){
     FAIL_N = 0; showBanner(null);
+    LAST.stats = d;
     if(SCOPE === 'daily') renderDaily(d); else renderDefault(d);
     stamp();
-    setStatus('正常 · ' + SCOPE + ' · 每 30s 自动刷新', false);
+    setStatus(T('normalStatus') + ' · ' + SCOPE + ' · ' + T('autoRefresh'), false);
     LAST_OK = new Date();
   }).catch(function(e){
     FAIL_N++;
     var age = LAST_OK ? Math.round((Date.now()-LAST_OK.getTime())/1000) : null;
-    showBanner('数据刷新失败（第 ' + FAIL_N + ' 次）：' + esc(e.message) +
-      (age !== null ? '。当前展示的是 ' + age + ' 秒前的旧数据。' : '。尚无成功数据。'));
-    setStatus('刷新失败 · ' + FAIL_N + ' 次连续失败', true);
+    showBanner(esc(T('bannerFail', {a: FAIL_N, b: e.message})) +
+      (age !== null ? esc(T('bannerAge', {a: age})) : esc(T('bannerNoData'))));
+    setStatus(T('refreshFail') + ' · ' + FAIL_N + ' ' + T('consecutiveFail'), true);
   }).then(function(){ INFLIGHT = false; });
 }
 
 function loadHealth(){
   fetch('/api/health').then(function(r){ return r.json(); })
-    .then(renderHealth).catch(function(){ renderHealth(null); });
+    .then(function(h){ LAST.health = h; renderHealth(h); })
+    .catch(function(){ renderHealth(null); });
 }
 
 /* ---------- 预估费用（v2.6.0，全视图常驻） ---------- */
@@ -922,31 +1123,31 @@ function loadBilling(){
   fetch('/api/billing').then(function(r){
     if(!r.ok) return r.json().then(function(j){ throw new Error(j.error||('HTTP '+r.status)); });
     return r.json();
-  }).then(renderBilling).catch(function(e){
+  }).then(function(b){ LAST.billing = b; renderBilling(b); }).catch(function(e){
     var np = document.getElementById('billNote');
-    if(np) np.innerHTML = '<span class="warn">计费数据加载失败：' + esc(e.message) + '</span>';
+    if(np) np.innerHTML = '<span class="warn">' + T('billFail') + esc(e.message) + '</span>';
   });
 }
 function yuan(v){ return v == null ? '-' : ('¥' + Number(v).toFixed(2)); }
 function renderBilling(b){
   if(!b || b.error){
     var np = document.getElementById('billNote');
-    if(np) np.innerHTML = '<span class="warn">计费不可用：' + esc(b && b.error) + '</span>';
+    if(np) np.innerHTML = '<span class="warn">' + T('billUnavailable') + esc(b && b.error) + '</span>';
     return;
   }
   var days = (b.days || []).filter(function(d){ return d.date !== 'legacy'; });
   var legacy = (b.days || []).filter(function(d){ return d.date === 'legacy'; });
   var P = b.pricing || {};
 
-  document.getElementById('billingKpis').innerHTML =
-    kpi('预估费用合计', yuan(b.total_cost), '全部历史 ' + fmt(b.days_count) + ' 天（另含 legacy 回填）') +
-    kpi('日均', yuan(b.avg_daily_cost), '按有记录的天平均') +
-    kpi('最高单日', yuan(b.max_day_cost), b.max_day || '') +
-    kpi('输入·命中', yuan(days.concat(legacy).reduce(function(a,d){return a+d.cost_hit;},0)),
+    document.getElementById('billingKpis').innerHTML =
+    kpi(T('billTotal'), yuan(b.total_cost), T('billAllHistory', {a: fmt(b.days_count)})) +
+    kpi(T('billAvg'), yuan(b.avg_daily_cost), T('billAvgSub')) +
+    kpi(T('billMax'), yuan(b.max_day_cost), b.max_day || '') +
+    kpi(T('billInHit'), yuan(days.concat(legacy).reduce(function(a,d){return a+d.cost_hit;},0)),
         '@' + P.input_hit_per_m + '/M') +
-    kpi('输入·未命中', yuan(days.concat(legacy).reduce(function(a,d){return a+d.cost_miss;},0)),
+    kpi(T('billInMiss'), yuan(days.concat(legacy).reduce(function(a,d){return a+d.cost_miss;},0)),
         '@' + P.input_miss_per_m + '/M') +
-    kpi('输出', yuan(days.concat(legacy).reduce(function(a,d){return a+d.cost_out;},0)),
+    kpi(T('billOut'), yuan(days.concat(legacy).reduce(function(a,d){return a+d.cost_out;},0)),
         '@' + P.output_per_m + '/M');
 
   // 图表：每日费用柱状 + 累计折线（legacy 不计入按日曲线，只进总额与表尾）
@@ -956,18 +1157,18 @@ function renderBilling(b){
   costs.forEach(function(v){ s += v; cum.push(Math.round(s*100)/100); });
   if(typeof Chart !== 'undefined'){
     var cfg = { data:{ labels:labels, datasets:[
-      {type:'bar', label:'当日费用 ¥', data:costs, backgroundColor:'#1D9E75', borderRadius:4, yAxisID:'y'},
-      {type:'line', label:'累计 ¥', data:cum, borderColor:'#EF9F27', backgroundColor:'#EF9F27', tension:.3, pointRadius:3, yAxisID:'y1'}]},
+      {type:'bar', label:T('chartDayCost'), data:costs, backgroundColor:'#1D9E75', borderRadius:4, yAxisID:'y'},
+      {type:'line', label:T('chartCumCost'), data:cum, borderColor:'#EF9F27', backgroundColor:'#EF9F27', tension:.3, pointRadius:3, yAxisID:'y1'}]},
       options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{labels:{color:TK()}}},
         scales:{ x:{ticks:{color:TK()},grid:{color:GD()}},
-          y:{ticks:{color:'#1D9E75'},grid:{color:GD()},title:{display:true,text:'当日 ¥',color:'#1D9E75'}},
-          y1:{position:'right',ticks:{color:'#EF9F27'},grid:{display:false},title:{display:true,text:'累计 ¥',color:'#EF9F27'}} } } };
+          y:{ticks:{color:'#1D9E75'},grid:{color:GD()},title:{display:true,text:T('chartDayCost'),color:'#1D9E75'}},
+          y1:{position:'right',ticks:{color:'#EF9F27'},grid:{display:false},title:{display:true,text:T('chartCumCost'),color:'#EF9F27'}} } } };
     if(CBILL){ CBILL.data = cfg.data; CBILL.update('none'); }
     else CBILL = new Chart(document.getElementById('cBill'), cfg);
   }
 
-  var h = '<tr><th>日期</th><th>调用</th><th>Prompt</th><th>KV 复用</th><th>输出</th>' +
-          '<th>输入命中费</th><th>输入未命中费</th><th>输出费</th><th>当日合计</th><th>累计</th></tr>';
+  var h = '<tr><th>'+T('thDate')+'</th><th>'+T('thCall')+'</th><th>'+T('thPrompt')+'</th><th>'+T('thKvReuse')+'</th><th>'+T('thOutput')+'</th>' +
+          '<th>'+T('thInHitCost')+'</th><th>'+T('thInMissCost')+'</th><th>'+T('thOutCost')+'</th><th>'+T('thDayTotal')+'</th><th>'+T('thCum')+'</th></tr>';
   var acc = 0;
   days.forEach(function(d){
     acc += d.cost;
@@ -976,7 +1177,7 @@ function renderBilling(b){
          '</td><td>'+yuan(d.cost_out)+'</td><td><b>'+yuan(d.cost)+'</b></td><td>'+yuan(acc)+'</td></tr>';
   });
   legacy.forEach(function(d){
-    h += '<tr><td>legacy（历史回填，无日期）</td><td>'+fmt(d.calls)+'</td><td>'+fmt(d.prompt_sum)+
+    h += '<tr><td>'+T('legacyRow')+'</td><td>'+fmt(d.calls)+'</td><td>'+fmt(d.prompt_sum)+
          '</td><td>0</td><td>'+fmt(d.completion_sum)+'</td><td>'+yuan(d.cost_hit)+'</td><td>'+yuan(d.cost_miss)+
          '</td><td>'+yuan(d.cost_out)+'</td><td><b>'+yuan(d.cost)+'</b></td><td>'+yuan(acc+d.cost)+'</td></tr>';
   });
@@ -984,14 +1185,9 @@ function renderBilling(b){
 
   var noPrompt = days.concat(legacy).reduce(function(a,d){return a+d.no_prompt;},0);
   document.getElementById('billNote').innerHTML =
-    '口径：' + esc(P.model) + ' ' + esc(P.tier) + ' 单价（输入命中 ¥' + P.input_hit_per_m +
-    '/M、输入未命中 ¥' + P.input_miss_per_m + '/M、输出 ¥' + P.output_per_m + '/M，' +
-    esc(P.effective) + ' 生效，来源 ' + esc(P.source) + '）。' +
-    '映射：prompt→输入，KV 复用→命中输入，prompt−复用→未命中输入，输出→输出。' +
-    '全部请求一律按空闲价，不按真实时段区分。reused 缺失按未命中计（保守上界）；' +
-    'legacy 行为采集器启用前的日志回填，无法按日回溯，单独列在表尾。' +
-    (noPrompt ? '另有 ' + fmt(noPrompt) + ' 条缺 prompt 总数的请求只计了输出费。' : '') +
-    '本表为本地自算预估，仅对标参照，非任何官方账单。';
+    T('billNote', {a: esc(P.model), b: esc(P.tier), c: P.input_hit_per_m, d: P.input_miss_per_m,
+                   e: P.output_per_m, f: esc(P.effective), g: esc(P.source),
+                   h: noPrompt ? esc(T('billNoPrompt', {a: fmt(noPrompt)}) + ' ') : ''});
 }
 
 /* ---------- 默认视图 ---------- */
@@ -1001,23 +1197,23 @@ function kpi(lab, val, sub){
 }
 function renderDefault(d){
   if(!d.calls_total){
-    document.getElementById('kpis').innerHTML = kpi('无数据','0','当前范围没有请求记录');
+    document.getElementById('kpis').innerHTML = kpi(T('noData'),'0',T('noDataSub'));
     return;
   }
   var t=d.tokens, sd=d.speed_decode, sp=d.speed_prefill, ca=d.cache, dr=d.spec_drafts, tf=d.ttft_est || {};
   var cov = d.engine_paired || 0;
-  var covNote = cov ? ('<span class="cov">仅覆盖 engine 段 ' + fmt(cov) + ' 次</span>') : '';
+  var covNote = cov ? ('<span class="cov">' + T('onlyEngineSeg', {a: fmt(cov)}) + '</span>') : '';
   document.getElementById('kpis').innerHTML =
-    kpi('调用总数', fmt(d.calls_total), '取消 ' + fmt(d.calls_cancelled) + '（' + d.cancel_rate_pct + '%）') +
-    kpi('Token 合计', (t.total/1e6).toFixed(1) + 'M', 'prompt ' + (t.prompt_sum/1e6).toFixed(1) +
-        'M / 输出 ' + (t.completion_sum/1e6).toFixed(2) + 'M') +
-    kpi('Decode 稳态', (sd.answering_steady_median || '-') + ' tok/s',
-        'done 中位 ' + sd.done_tps_median + ' · ' + fmt(sd.answering_samples) + ' 样本') +
-    kpi('Prefill（&gt;3K）', (sp.median_tps || '-') + ' tok/s',
-        fmt(sp.samples_ge_3k) + ' 样本' + covNote) +
-    kpi('首 Token 等待（估算）', tf.median_s == null ? '-' : tf.median_s + ' s',
-        tf.samples ? ('p90 ' + tf.p90_s + 's · ' + fmt(tf.samples) + ' 样本' + covNote) : 'engine 段无数据') +
-    kpi('Prefill 均值', (sp.mean_tps || '-') + ' tok/s', '中位 ' + (sp.median_tps || '-') + ' · ' + fmt(sp.samples_ge_3k) + ' 样本' + covNote);
+    kpi(T('callsTotal'), fmt(d.calls_total), T('cancelled') + ' ' + fmt(d.calls_cancelled) + ' (' + d.cancel_rate_pct + '%)') +
+    kpi(T('tokenTotal'), (t.total/1e6).toFixed(1) + 'M', T('prompt') + ' ' + (t.prompt_sum/1e6).toFixed(1) +
+        'M / ' + T('output') + ' ' + (t.completion_sum/1e6).toFixed(2) + 'M') +
+    kpi(T('decodeSteady'), (sd.answering_steady_median || '-') + ' tok/s',
+        T('doneMedian') + ' ' + sd.done_tps_median + ' · ' + fmt(sd.answering_samples) + ' ' + T('samples')) +
+    kpi(T('prefillGt3k'), (sp.median_tps || '-') + ' tok/s',
+        fmt(sp.samples_ge_3k) + ' ' + T('samples') + covNote) +
+    kpi(T('ttft'), tf.median_s == null ? '-' : tf.median_s + ' s',
+        tf.samples ? ('p90 ' + tf.p90_s + 's · ' + fmt(tf.samples) + ' ' + T('samples') + covNote) : T('noEngineData')) +
+    kpi(T('prefillAvg'), (sp.mean_tps || '-') + ' tok/s', T('median') + ' ' + (sp.median_tps || '-') + ' · ' + fmt(sp.samples_ge_3k) + ' ' + T('samples') + covNote);
 
   drawBuckets(d.context_buckets);
   drawTokenPanels(t, ca, dr, d);
@@ -1029,14 +1225,14 @@ function renderDefault(d){
 /* Token 面板拆成「总量（数值）」与「比率（进度条）」，避免绝对量被误读成百分比 */
 function drawTokenPanels(t, ca, dr, d){
   var totals = [
-    ['prompt 总量', fmt(t.prompt_sum)],
-    ['prompt 均值', fmt(t.prompt_avg) + ' tok'],
-    ['prompt 峰值', fmt(t.prompt_max) + ' tok'],
-    ['completion 总量', fmt(t.completion_sum)],
-    ['completion 均值', fmt(t.completion_avg) + ' tok'],
-    ['合计', fmt(t.total)],
-    ['首 Token 等待（估算）', d.ttft_est && d.ttft_est.median_s != null ?
-        ('中位 ' + d.ttft_est.median_s + 's · p90 ' + d.ttft_est.p90_s + 's') : '-']
+    [T('promptTotal'), fmt(t.prompt_sum)],
+    [T('promptAvg'), fmt(t.prompt_avg) + ' tok'],
+    [T('promptMax'), fmt(t.prompt_max) + ' tok'],
+    [T('completionTotal'), fmt(t.completion_sum)],
+    [T('completionAvg'), fmt(t.completion_avg) + ' tok'],
+    [T('total'), fmt(t.total)],
+    [T('ttft'), d.ttft_est && d.ttft_est.median_s != null ?
+        (T('ttftVal', {a: d.ttft_est.median_s, b: d.ttft_est.p90_s})) : '-']
   ];
   var th = '';
   totals.forEach(function(r){
@@ -1049,10 +1245,10 @@ function drawTokenPanels(t, ca, dr, d){
   var psTotal = (ps.engine || 0) + (ps.server || 0);
   var psPct = psTotal ? ((ps.engine || 0) * 100.0 / psTotal) : null;
   var ratios = [
-    ['prompt 复用（KV）', ca.prompt_reuse_pct, '#1D9E75'],
-    ['草稿接受率',      dr.accept_rate_pct, '#EF9F27'],
-    ['Prefill 中位/400基线', (d.speed_prefill && d.speed_prefill.median_tps != null) ? Math.min(100, d.speed_prefill.median_tps / 4) : null, '#D85A30'],
-    ['prompt 明细 engine 配对', psPct, '#7F77DD']
+    [T('reuseKV'), ca.prompt_reuse_pct, '#1D9E75'],
+    [T('draftAccept'),      dr.accept_rate_pct, '#EF9F27'],
+    [T('prefillMedian400'), (d.speed_prefill && d.speed_prefill.median_tps != null) ? Math.min(100, d.speed_prefill.median_tps / 4) : null, '#D85A30'],
+    [T('enginePair'), psPct, '#7F77DD']
   ];
   var rh = '';
   ratios.forEach(function(r){
@@ -1065,9 +1261,7 @@ function drawTokenPanels(t, ca, dr, d){
   });
   document.getElementById('tokenRatios').innerHTML = rh;
 
-  var note = 'prompt 总数覆盖 ' + (d.prompt_coverage || '-') +
-             '（有 prompt 总数的调用 / 总调用）；engine 明细配对 ' + fmt(d.engine_paired) +
-             ' 次，仅覆盖 engine log 当前会话段。';
+  var note = T('coverageNote', {a: (d.prompt_coverage || '-'), b: fmt(d.engine_paired)});
   document.getElementById('coverageNote').innerHTML = note;
 }
 
@@ -1075,12 +1269,12 @@ function drawBuckets(bk){
   var labels = Object.keys(bk), calls=[], dec=[], pre=[];
   labels.forEach(function(k){ calls.push(bk[k].calls); dec.push(bk[k].decode_tps_median); pre.push(bk[k].prefill_median); });
   var cfg = { data:{ labels:labels, datasets:[
-      { type:'bar', label:'调用数', data:calls, backgroundColor:'#378ADD', borderRadius:4, yAxisID:'y' },
-      { type:'line', label:'decode tok/s', data:dec, borderColor:'#EF9F27', backgroundColor:'#EF9F27', tension:.3, pointRadius:4, yAxisID:'y1' },
-      { type:'line', label:'prefill tok/s', data:pre, borderColor:'#1D9E75', backgroundColor:'#1D9E75', tension:.3, pointRadius:4, yAxisID:'y2' }
+      { type:'bar', label:T('chartCalls'), data:calls, backgroundColor:'#378ADD', borderRadius:4, yAxisID:'y' },
+      { type:'line', label:T('chartDecode'), data:dec, borderColor:'#EF9F27', backgroundColor:'#EF9F27', tension:.3, pointRadius:4, yAxisID:'y1' },
+      { type:'line', label:T('chartPrefill'), data:pre, borderColor:'#1D9E75', backgroundColor:'#1D9E75', tension:.3, pointRadius:4, yAxisID:'y2' }
     ]}, options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}},
       scales:{ x:{ticks:{color:TK()},grid:{color:GD()}},
-        y:{ticks:{color:TK()},grid:{color:GD()},title:{display:true,text:'调用数',color:TK()}},
+        y:{ticks:{color:TK()},grid:{color:GD()},title:{display:true,text:T('chartCalls'),color:TK()}},
         y1:{position:'right',min:0,max:60,ticks:{color:'#EF9F27'},grid:{display:false},title:{display:true,text:'tok/s',color:'#EF9F27'}},
         y2:{min:0,display:false} } } };
   if(typeof Chart === 'undefined'){ return; }
@@ -1089,7 +1283,7 @@ function drawBuckets(bk){
 }
 
 function drawSpeed(sd, sp){
-  var cfg = { type:'bar', data:{ labels:['done 中位','decode 稳态','prefill 中位','0.1.44 基线'],
+  var cfg = { type:'bar', data:{ labels:[T('lblDoneMedian'),T('lblDecodeSteady'),T('lblPrefillMedian'),T('lblBaseline')],
     datasets:[{ label:'tok/s', data:[sd.done_tps_median, sd.answering_steady_median, sp.median_tps, 39.5],
       backgroundColor:['#378ADD','#EF9F27','#1D9E75','#5c6575'], borderRadius:4 }]},
     options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}},
@@ -1100,7 +1294,7 @@ function drawSpeed(sd, sp){
 }
 
 function drawTop(top){
-  var h = '<tr><th>#</th><th>prompt</th><th>输出</th><th>decode</th><th>prefill</th><th>墙钟</th></tr>';
+  var h = '<tr><th>'+T('thIdx')+'</th><th>'+T('thPrompt')+'</th><th>'+T('thOutput')+'</th><th>'+T('thDecode')+'</th><th>'+T('thPrefill')+'</th><th>'+T('thWall')+'</th></tr>';
   top.forEach(function(r,i){
     h += '<tr><td>'+(i+1)+'</td><td>'+fmt(r.prompt_tokens)+'</td><td>'+r.completion_tokens+
          '</td><td>'+r.done_tps+'</td><td>'+(r.prefill_tps||'-')+'</td><td>'+r.wall_s+'s</td></tr>';
@@ -1109,11 +1303,11 @@ function drawTop(top){
 }
 
 function drawRecent(rc){
-  var h = '<tr><th>prompt</th><th>输出</th><th>decode</th><th>prefill</th><th>墙钟</th><th>状态</th></tr>';
+  var h = '<tr><th>'+T('thPrompt')+'</th><th>'+T('thOutput')+'</th><th>'+T('thDecode')+'</th><th>'+T('thPrefill')+'</th><th>'+T('thWall')+'</th><th>'+T('thStatus')+'</th></tr>';
   rc.forEach(function(r){
     h += '<tr><td>'+fmt(r.prompt_tokens)+'</td><td>'+r.completion_tokens+'</td><td>'+r.done_tps+
          '</td><td>'+(r.prefill_tps||'-')+'</td><td>'+r.wall_s+'s</td><td class="'+
-         (r.cancelled?'warn':'ok')+'">'+(r.cancelled?'取消':'完成')+'</td></tr>';
+         (r.cancelled?'warn':'ok')+'">'+(r.cancelled?T('statusCancelled'):T('statusDone'))+'</td></tr>';
   });
   document.getElementById('recenttbl').innerHTML = h;
 }
@@ -1131,9 +1325,9 @@ function resetDailyRange(){
 function renderDaily(d){
   var days = d.days || [];
   var org = document.getElementById('dailyOrigin');
-  org.textContent = d.init_at ? ('采集起点：' + d.init_at.replace('T',' ')) : '采集器尚未初始化';
+  org.textContent = d.init_at ? (T('collectOrigin') + d.init_at.replace('T',' ')) : T('collectorNotInit');
   if(!days.length){
-    document.getElementById('kpis').innerHTML = kpi('无数据','0','采集器启用后暂无新请求，或所选范围无记录');
+    document.getElementById('kpis').innerHTML = kpi(T('noData'),'0',T('noDataDaily'));
     [D1,D2,D3,D4].forEach(function(c){ if(c) c.destroy(); });
     D1=D2=D3=D4=null;
     document.getElementById('dailytbl').innerHTML='';
@@ -1153,12 +1347,12 @@ function renderDaily(d){
   var avgPre = hitVals.length ? (hitVals.reduce(function(a,b){return a+b;},0)/hitVals.length).toFixed(1) : '-';
 
   document.getElementById('kpis').innerHTML =
-    kpi('区间天数', days.length, days[0].date + ' ~ ' + days[days.length-1].date) +
-    kpi('调用总数', fmt(totalCalls), '取消 ' + fmt(totalCancelled) + '（' + cancelRate + '%）') +
-    kpi('Token 合计', (totalTokens/1e6).toFixed(1)+'M', '') +
-    kpi('平均 Decode 稳态', avgDec + ' tok/s', '仅计有样本的天') +
-    kpi('平均 Prefill', avgPre + ' tok/s', '仅计有样本的天') +
-    kpi('平均取消率', cancelRate + '%', '');
+    kpi(T('dailyDays'), days.length, days[0].date + ' ~ ' + days[days.length-1].date) +
+    kpi(T('callsTotal'), fmt(totalCalls), T('cancelled') + ' ' + fmt(totalCancelled) + ' (' + cancelRate + '%)') +
+    kpi(T('tokenTotal'), (totalTokens/1e6).toFixed(1)+'M', '') +
+    kpi(T('avgDecode'), avgDec + ' tok/s', T('daysWithSamples')) +
+    kpi(T('avgPrefill'), avgPre + ' tok/s', T('daysWithSamples')) +
+    kpi(T('avgCancelRate'), cancelRate + '%', '');
 
   var labels = days.map(function(x){ return x.date; });
   var calls = days.map(function(x){ return x.calls_total; });
@@ -1171,27 +1365,27 @@ function renderDaily(d){
   var reuse = days.map(function(x){ return x.cache.prompt_reuse_pct; });
 
   mkChart2('d1', D1, {labels:labels, datasets:[
-    {type:'bar', label:'调用数', data:calls, backgroundColor:'#378ADD', borderRadius:4, yAxisID:'y'},
-    {type:'line', label:'Token (M)', data:toks, borderColor:'#7F77DD', backgroundColor:'#7F77DD', tension:.3, pointRadius:3, yAxisID:'y1'}]},
-    {y:{title:'调用数',color:TK()}, y1:{position:'right',title:'Token (M)',color:'#7F77DD'}});
+    {type:'bar', label:T('chartCalls'), data:calls, backgroundColor:'#378ADD', borderRadius:4, yAxisID:'y'},
+    {type:'line', label:T('chartTokenM'), data:toks, borderColor:'#7F77DD', backgroundColor:'#7F77DD', tension:.3, pointRadius:3, yAxisID:'y1'}]},
+    {y:{title:T('chartCalls'),color:TK()}, y1:{position:'right',title:T('chartTokenM'),color:'#7F77DD'}});
 
   mkChart2('d2', D2, {labels:labels, datasets:[
-    {type:'line', label:'Decode 稳态', data:dec, borderColor:'#EF9F27', backgroundColor:'#EF9F27', tension:.3, pointRadius:3, yAxisID:'y'},
-    {type:'line', label:'Prefill 中位', data:hit, borderColor:'#1D9E75', backgroundColor:'#1D9E75', tension:.3, pointRadius:3, yAxisID:'y1'}]},
+    {type:'line', label:T('chartDecodeSteady'), data:dec, borderColor:'#EF9F27', backgroundColor:'#EF9F27', tension:.3, pointRadius:3, yAxisID:'y'},
+    {type:'line', label:T('chartPrefillMedian'), data:hit, borderColor:'#1D9E75', backgroundColor:'#1D9E75', tension:.3, pointRadius:3, yAxisID:'y1'}]},
     {y:{title:'tok/s',color:'#EF9F27'}, y1:{position:'right',title:'tok/s',color:'#1D9E75'}});
 
   mkChart2('d3', D3, {labels:labels, datasets:[
-    {type:'line', label:'Prefill 中位', data:pre, borderColor:'#378ADD', backgroundColor:'#378ADD', tension:.3, pointRadius:3, yAxisID:'y'},
-    {type:'bar', label:'取消率 %', data:can, backgroundColor:'#D85A30', borderRadius:4, yAxisID:'y1'}]},
-    {y:{title:'tok/s',color:'#378ADD'}, y1:{position:'right',min:0,title:'取消率 %',color:'#D85A30'}});
+    {type:'line', label:T('chartPrefillMedian'), data:pre, borderColor:'#378ADD', backgroundColor:'#378ADD', tension:.3, pointRadius:3, yAxisID:'y'},
+    {type:'bar', label:T('chartCancelRate'), data:can, backgroundColor:'#D85A30', borderRadius:4, yAxisID:'y1'}]},
+    {y:{title:'tok/s',color:'#378ADD'}, y1:{position:'right',min:0,title:T('chartCancelRate'),color:'#D85A30'}});
 
   mkChart2('d4', D4, {labels:labels, datasets:[
-    {type:'line', label:'草稿接受率 %', data:dft, borderColor:'#EF9F27', backgroundColor:'#EF9F27', tension:.3, pointRadius:3, yAxisID:'y'},
-    {type:'line', label:'KV 复用率 %', data:reuse, borderColor:'#1D9E75', backgroundColor:'#1D9E75', tension:.3, pointRadius:3, yAxisID:'y'}]},
+    {type:'line', label:T('chartDraftRate'), data:dft, borderColor:'#EF9F27', backgroundColor:'#EF9F27', tension:.3, pointRadius:3, yAxisID:'y'},
+    {type:'line', label:T('chartKvRate'), data:reuse, borderColor:'#1D9E75', backgroundColor:'#1D9E75', tension:.3, pointRadius:3, yAxisID:'y'}]},
     {y:{min:0,max:100,title:'%',color:TK()}});
 
-  var h = '<tr><th>日期</th><th>调用数</th><th>取消</th><th>取消率</th><th>Prompt</th><th>Completion</th>'+
-          '<th>总 Token</th><th>Decode 稳态</th><th>Prefill</th><th>TTFT 估算</th><th>草稿</th><th>KV 复用</th></tr>';
+  var h = '<tr><th>'+T('thDate')+'</th><th>'+T('thCalls')+'</th><th>'+T('thCancel')+'</th><th>'+T('thCancelRate')+'</th><th>'+T('thPrompt')+'</th><th>'+T('thCompletion')+'</th>'+
+          '<th>'+T('thTotalToken')+'</th><th>'+T('thDecodeSteady')+'</th><th>'+T('thPrefill')+'</th><th>'+T('thTtft')+'</th><th>'+T('thDraft')+'</th><th>'+T('thKvReuse')+'</th></tr>';
   days.forEach(function(day){
     var tf = day.ttft_est || {};
     h += '<tr><td>'+day.date+'</td><td>'+fmt(day.calls_total)+'</td><td>'+fmt(day.calls_cancelled)+
@@ -1226,6 +1420,7 @@ function mkChart2(id, holder, data, axes){
 }
 
 /* ---------- 启动 ---------- */
+applyLang();
 restoreUI();
 load();
 loadHealth();
@@ -1335,10 +1530,19 @@ class Handler(BaseHTTPRequestHandler):
                 qs = parse_qs(u.query)
                 embed = qs.get("embed", ["0"])[0].lower() in ("1", "true", "yes", "on")
                 theme = (qs.get("theme", [""])[0] or "").lower()
+                lang = (qs.get("lang", [""])[0] or "").lower()
                 html = HTML
                 if embed:
                     attr = f' data-theme="{theme}"' if theme in ("light", "dark") else ""
                     html = html.replace("<body>", f'<body class="embed"{attr}>', 1)
+                if lang in ("zh", "en"):
+                    # 预置语言：注入全局变量，LANG 初始化时优先于 localStorage/浏览器探测。
+                    # 用 HTML 首个 script 标签（chart.umd.js）作为锚点，避免误中内嵌 <script>。
+                    html = html.replace(
+                        '<script src="/static/chart.umd.js"',
+                        f"<script>var STRATA_LANG_FORCE = '{lang}';</script>\n"
+                        '<script src="/static/chart.umd.js"',
+                        1)
                 body = html.encode("utf-8")
                 self._send(200, body, "text/html; charset=utf-8",
                            {"Cache-Control": "no-cache"})

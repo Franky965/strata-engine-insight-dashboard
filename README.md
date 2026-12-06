@@ -10,6 +10,7 @@ A zero-dependency engine usage insight dashboard for Strata inference engines. P
 - **Health Monitor**: Engine status, vision sidecar, disk space, GPU temperature
 - **Daily Aggregation**: Incremental log collection to SQLite with daily rollups
 - **Web Interface**: Built-in HTTP server with Chart.js visualizations, dark/light theme support, embed mode
+- **Bilingual UI**: Chinese (default) and English, switchable from the header; choice persists across reloads, and `?lang=zh|en` presets it for embedded use
 
 ## Architecture
 
@@ -124,6 +125,7 @@ The dashboard supports iframe embedding:
 Parameters:
 - `embed=1` — Hide header, compact layout
 - `theme=light|dark` — Color scheme
+- `lang=zh|en` — Preset interface language (overrides browser detection and saved preference)
 
 ## Project Structure
 
