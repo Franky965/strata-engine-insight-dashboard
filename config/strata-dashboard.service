@@ -5,7 +5,7 @@ After=network.target
 [Service]
 Type=simple
 # 按实际部署路径修改：源码目录、日志目录、引擎地址
-ExecStart=/usr/bin/python3 /opt/strata-dashboard/src/strata_dashboard.py --port 3790 --engine-url http://127.0.0.1:8083/v1/status
+ExecStart=/usr/bin/python3 /opt/strata-dashboard/src/strata_dashboard.py --port 3790 --engine-url http://127.0.0.1:8080/v1/status
 Restart=on-failure
 RestartSec=5
 Nice=10

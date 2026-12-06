@@ -55,7 +55,7 @@ DEFAULT_DB = "/path/to/your/data.sqlite3"
 
 4. Start the dashboard:
 ```bash
-python3 src/strata_dashboard.py --port 3790 --engine-url http://127.0.0.1:8083/v1/status
+python3 src/strata_dashboard.py --port 3790 --engine-url http://127.0.0.1:8080/v1/status
 ```
 
 5. Access the web interface at `http://localhost:3790/`
@@ -64,7 +64,7 @@ python3 src/strata_dashboard.py --port 3790 --engine-url http://127.0.0.1:8083/v
 
 1. Edit `config/strata-dashboard.service` to match your paths:
 ```ini
-ExecStart=/usr/bin/python3 /opt/strata-dashboard/src/strata_dashboard.py --port 3790 --engine-url http://127.0.0.1:8083/v1/status
+ExecStart=/usr/bin/python3 /opt/strata-dashboard/src/strata_dashboard.py --port 3790 --engine-url http://127.0.0.1:8080/v1/status
 StandardOutput=append:/var/log/strata/dashboard.log
 ```
 
@@ -86,7 +86,7 @@ Options:
   --host HOST          Bind address (default: 0.0.0.0)
   --port PORT          Listen port (default: 3790)
   --db PATH            SQLite database path
-  --engine-url URL     Engine status endpoint (default: http://127.0.0.1:8083/v1/status)
+  --engine-url URL     Engine status endpoint (default: http://127.0.0.1:8080/v1/status)
   --no-collector       Disable background collector thread
 ```
 

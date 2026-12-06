@@ -181,7 +181,7 @@ SCOPES = ("all", "session", "daily")
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 # 引擎状态地址（CLI 可覆盖，引擎换端口不必改代码）
-ENGINE_URL = "http://127.0.0.1:8083/v1/status"  # 按实际引擎地址配置
+ENGINE_URL = "http://127.0.0.1:8080/v1/status"  # 按实际引擎地址配置
 
 # v2.2.0：统计链全走 SQLite，日志解析缓存（_parse_cache/_log_key）已移除。
 # 日志只由采集线程增量 tail，dashboard 请求路径不再读日志。

@@ -28,7 +28,7 @@ web interface. It performs no network calls except:
 
 - Reading local log files (configured paths)
 - Polling a local engine status endpoint (`--engine-url`, default
-  `http://127.0.0.1:8083/v1/status`)
+  `http://127.0.0.1:8080/v1/status`)
 
 It does not transmit data to any external service. Be aware that:
 
