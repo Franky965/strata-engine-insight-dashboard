@@ -20,6 +20,8 @@ A zero-dependency engine usage insight dashboard for Strata inference engines. P
 - **Web Interface**: Built-in HTTP server with Chart.js visualizations, dark/light theme support, embed mode
 - **Bilingual UI**: Chinese (default) and English, switchable from the header; choice persists across reloads, and `?lang=zh|en` presets it for embedded use
 
+![Strata Engine Insight Dashboard — Usage view](docs/images/usage.jpg)
+
 ## Architecture
 
 ```
