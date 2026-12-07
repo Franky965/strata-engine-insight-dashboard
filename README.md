@@ -8,6 +8,8 @@ A zero-dependency engine usage insight dashboard for Strata inference engines. P
 [![Bilingual](https://img.shields.io/badge/UI-zh%2Fen-orange.svg)](#features)
 [![Code Style](https://img.shields.io/badge/code%20style-PEP8-lightgrey.svg)](#)
 
+![Strata Engine Insight Dashboard — Monitor view](docs/images/monitor.jpg)
+
 ## Features
 
 - **Usage Statistics**: Call count, prompt/completion tokens, throughput (tok/s), context distribution, Top-N large requests
