@@ -124,6 +124,174 @@ __license__: MIT
   python3 strata_daily.py --daily --from 2026-10-27 --to 2026-10-27
   python3 strata_daily.py --all             # 打印全量聚合 JSON（含 legacy，毫秒级）
   python3 strata_daily.py --loop            # 独立常驻采集（dashboard 内置线程亦可）
+
+----------------------------------------------------------------------
+English
+----------------------------------------------------------------------
+
+strata_daily.py — Strata daily usage collector (incremental SQLite ingestion)
+
+__version__: 1.0
+__updated__: 2026-12-06
+__license__: MIT
+
+Revision history:
+  2026-12-06        v1.0    First public release: single-log incremental tail,
+                          SQLite (WAL) storage, single-pass aggregation, legacy
+                          backfill (earlier development-stage iterations were not
+                          published with the first release).
+  2026-11-07 23:15  v1.5.2  Normalized agg_rows row data into tuples + integer
+                          indices.
+                          (1) [Performance] Identified the real bottleneck:
+                              sqlite3.Row does a LINEAR SCAN of its description
+                              when fetching by string index (15 columns per
+                              lookup); one aggregation performs ~280k lookups
+                              ≈ 100ms. Switched to tuple(row) first (C level,
+                              ~0.3µs/row), then O(1) integer-index fetches.
+                          Measured on 14,375 rows: agg 117ms → ~30ms; total
+                          including fetch ~218ms → ~85ms.
+                          (2) [Compatibility] dict rows still supported (missing
+                              columns filled with None), semantics equal
+                              .get(k, None).
+                          (3) [Validation] Key-by-key JSON comparison against the
+                              v1.3.0 baseline: no differences.
+  2026-11-07 23:05  v1.5.1  Switched agg_rows to a single-pass scan (metrics
+                          unchanged key by key).
+                          (1) [Performance] The old implementation scanned the
+                              whole table once per metric, plus once per context
+                              bucket (4 buckets) — over 12 full scans at 14k
+                              rows. Replaced with a single loop that accumulates
+                              all lists and bucket entries together.
+                          (2) [Validation] Key-by-key JSON comparison against
+                              v1.5.0 output: no differences.
+                          (3) [Kept] v1.5.0's as_dict=False (Row passthrough)
+                              and ORDER BY removal both kept: dict conversion
+                              100ms vs Row fetch 48ms — Row passthrough only pays
+                              off after the single-pass scan.
+  2026-11-07 22:50  v1.5.0  Aggregation performance: removed the dict-conversion
+                          bottleneck.
+                          (1) [Performance] Added an as_dict parameter to
+                              _fetch_rows; aggregation paths (aggregate_all /
+                              aggregate_daily) now consume sqlite3.Row directly:
+                              dict conversion of 14k rows × 15 columns accounted
+                              for over 1/3 of a single aggregation.
+                          (2) [Performance] The aggregate_all rows query no longer
+                              sorts by day,id — neither aggregation nor per-day
+                              grouping depends on row order, saving the sort of
+                              14k rows. session/recent/top queries kept as is.
+                          (3) [Compatibility] Added _row_get(); agg_rows now uses
+                              _row_get(r, ...) instead of r.get(), works with both
+                              dict and Row (external scripts passing dicts are
+                              unaffected).
+  2026-11-04 00:05  v1.4.0  New features (items ②④⑥ of the 11-03 feature list):
+                          (1) [④ TTFT] Added ttft_est to agg_rows: for requests
+                              with a prompt total and engine-paired prefill_tps,
+                              estimates first-token wait in seconds as
+                              prompt_tokens / prefill_tps (mean/median/p90/
+                              samples). First-token timeout failures can be
+                              tracked directly as a trend.
+                          (2) [② Sources] Added prompt_src to agg_rows:
+                              {engine, server} counts, distinguishing whether
+                              prompt detail came from engine pairing or server
+                              lines.
+                          (3) [⑥ Storage] Added storage_status(): size of the
+                              sqlite main DB + WAL, and strata-related logs in
+                              the log directory (including rotated .gz counts).
+                              The dashboard health bar references it directly to
+                              verify logrotate is really rotating.
+  2026-11-03 22:25  v1.3.0  Fully moved aggregation to SQLite (unblocked log
+                          rotation):
+                          (1) [Refactor] Extracted agg_rows(rs): aggregates a set
+                              of request rows with the same metrics as
+                              strata_stats.agg. aggregate_daily now calls it per
+                              day; added aggregate_all(db): millisecond-level
+                              full aggregation (including legacy) + recent/top
+                              via direct SQL — the dashboard's all/session views
+                              no longer parse a 14MB log.
+                          (2) [Backfill] seed_legacy(): one-time backfill of
+                              historical requests from the server log before the
+                              collector was enabled (before 10-27) into the DB,
+                              day='legacy', ts=0 — honestly labeled "no date",
+                              nothing fabricated. After backfill, log parsing
+                              exits the statistics chain entirely and logs can be
+                              safely rotated. Idempotent: skipped if
+                              meta.legacy_seeded exists.
+                          (3) [Metrics] aggregate_daily excludes day='legacy';
+                              agg_rows now reports a legacy_rows count in d.
+  2026-10-27 10:50  v1.2.0  Three improvements:
+                          (1) [Correctness] Half-line protection: at poll time
+                              the engine may be mid-write on a line; a half line
+                              read up to EOF would be dropped by splitlines while
+                              the cursor had already moved past it → that request
+                              is lost forever. Now, when the tail has no newline,
+                              the incomplete segment is held back and the offset
+                              rewound to the last newline, to be joined in the
+                              next round.
+                          (2) [Concurrency/Performance] SQLite opened in WAL
+                              (writes don't block reads); the 6 meta UPSERTs in
+                              save_state merged into a single transaction
+                              (previously 6 commits/fsyncs per round → 1).
+                          (3) [Metrics note] Daily attribution uses the
+                              "collector poll time"; requests completing within
+                              ±20s across midnight may land in the adjacent day,
+                              noted in the note field.
+  2026-10-27 10:15  v1.1.0  Fixed two defects in v1.0.0:
+                          (1) The incremental offset was originally computed by
+                              "re-encoding the decoded text"; UTF-8 multi-byte
+                              characters caused offset drift → switched to binary
+                              reads, accounting by raw byte counts.
+                          (2) answering segments were originally collected in a
+                              second pass, so answering lines were always
+                              processed after done lines and the steady value was
+                              always empty → switched to a single sequential scan
+                              (answering enters the segment first, done settles
+                              it), matching strata_stats' segment semantics.
+  2026-10-27 10:05  v1.0.0  Initial version: incrementally tails server log /
+                          engine log, stamps each request with the collection
+                          time into SQLite; provides per-day aggregation queries.
+                          Shares the same regexes as strata_stats.py to keep
+                          daily and all/session metrics consistent.
+
+Background (why this exists):
+  Strata's server log is written directly to disk by systemd
+  `StandardOutput=append:`; `done:` / `answering:` lines carry NO timestamps
+  (measured: only 22 of 134k lines have absolute times, all engine-start
+  anchors). Historical calls therefore CANNOT be back-traced by day.
+
+  This module's solution is "incremental collection": a resident process keeps
+  tailing the log end by byte offset and stamps each request with a timestamp
+  at the moment it is READ, landing it in SQLite. Daily aggregation is thus
+  accurate from the day the collector is enabled; history before that has no
+  time dimension (labeled honestly, no fabricated dates).
+
+  The logs themselves are never modified — purely read-only.
+
+Data sources:
+  server log  <configure per deployment; see strata_stats.DEFAULT_SERVER_LOG>
+              done lines (completion/wall/tps/stop_reason/cancel/expert cache hit)
+              answering lines (generation-phase speed, for the answering steady value)
+              reading the prompt lines (prompt total)
+  engine log  <configure per deployment; see strata_stats.DEFAULT_ENGINE_LOG>
+              prompt lines (reused / prefill tok/s / drafts accepted)
+              Note: lives in /tmp and is REWRITTEN on engine restart, covering
+              only the current session.
+
+Storage:
+  <configure per deployment; see DEFAULT_DB>
+    requests table  one row per request (raw metrics + collection time)
+                    rows with day='legacy' and ts=0 = history backfilled before
+                    the collector was enabled (undated, honestly labeled)
+    meta table      collector cursors (server/engine byte offset, inode, engine
+                    generation) + legacy_seeded (backfill idempotency flag)
+
+Usage:
+  python3 strata_daily.py --init            # Initialize (create DB), cursor at log end
+  python3 strata_daily.py --seed-legacy     # One-time backfill of pre-enable history (day='legacy')
+  python3 strata_daily.py --collect-once    # Collect one round, print stats
+  python3 strata_daily.py --daily           # Print daily aggregation JSON
+  python3 strata_daily.py --daily --from 2026-10-27 --to 2026-10-27
+  python3 strata_daily.py --all             # Print full aggregation JSON (incl. legacy, millisecond-level)
+  python3 strata_daily.py --loop            # Standalone resident collection (dashboard has a built-in thread too)
 """
 
 import argparse
@@ -144,6 +312,7 @@ import strata_stats as ss
 __version__ = "1.0"
 
 # 数据与日志路径：按实际部署环境配置，以下为占位示例
+# Data/log paths: configure for your deployment; the values below are placeholders.
 DEFAULT_DB = "/var/lib/strata/strata_daily.sqlite3"
 DEFAULT_SERVER_LOG = ss.DEFAULT_SERVER_LOG
 DEFAULT_ENGINE_LOG = ss.DEFAULT_ENGINE_LOG
@@ -151,6 +320,8 @@ DEFAULT_ENGINE_LOG = ss.DEFAULT_ENGINE_LOG
 BUCKETS = ss.BUCKETS
 
 # 与 strata_stats.py 完全一致的解析正则（共用，避免两套口径漂移）
+# Parsing regexes shared verbatim with strata_stats.py, so the two metric
+# definitions can never drift apart.
 RE_DONE = ss.RE_DONE
 RE_ANSWERING = ss.RE_ANSWERING
 RE_READING = ss.RE_READING
@@ -166,7 +337,8 @@ def _bucket_of(pt):
 
 
 class DailyCollector:
-    """增量采集器：把 server/engine log 的新增内容写入 SQLite。"""
+    """增量采集器：把 server/engine log 的新增内容写入 SQLite。
+    Incremental collector: writes new server/engine log content into SQLite."""
 
     def __init__(self, db_path=DEFAULT_DB, server_log=DEFAULT_SERVER_LOG,
                  engine_log=DEFAULT_ENGINE_LOG):
@@ -175,19 +347,23 @@ class DailyCollector:
         self.engine_log = engine_log
         self._local = threading.local()
         # RLock 而非 Lock：save_state() 会在已持锁状态下再次加锁，Lock 不可重入会死锁
+        # RLock, not Lock: save_state() re-locks while already holding the lock;
+        # a non-reentrant Lock would deadlock here.
         self._lock = threading.RLock()
 
         # 内存态：跨轮次延续的解析上下文
-        self.server_off = 0          # server log 已消费字节
+        # In-memory state: parsing context carried across collection rounds.
+        self.server_off = 0          # server log 已消费字节 / bytes of server log consumed
         self.server_ino = None
-        self.engine_off = 0          # engine log 已消费字节
+        self.engine_off = 0          # engine log 已消费字节 / bytes of engine log consumed
         self.engine_ino = None
-        self.engine_gen = 0          # engine log 代次（每次重写 +1）
-        self.last_prompt_total = None   # server: 最近一次 prompt 总数
-        self.cur_seg = []               # server: 当前 answering 段
-        self.pending = []               # engine: 待配对的 prompt 条目（FIFO）
+        self.engine_gen = 0          # engine log 代次（每次重写 +1）/ engine-log generation (+1 per rewrite)
+        self.last_prompt_total = None   # server: 最近一次 prompt 总数 / server: latest prompt total
+        self.cur_seg = []               # server: 当前 answering 段 / server: current answering segment
+        self.pending = []               # engine: 待配对的 prompt 条目（FIFO）/ engine: pending prompt entries (FIFO)
 
     # ---------- 连接管理（线程安全：每线程一个连接） ----------
+    # ---------- Connection management (thread-safe: one connection per thread) ----------
 
     def conn(self):
         c = getattr(self._local, "conn", None)
@@ -201,6 +377,8 @@ class DailyCollector:
 
     def _init_db(self, c):
         # WAL：写入不阻塞读（dashboard 主线程查询与采集线程写入并发）
+        # WAL: writes don't block reads (dashboard main-thread queries run
+        # concurrently with collector-thread writes).
         c.execute("PRAGMA journal_mode=WAL")
         c.executescript("""
         CREATE TABLE IF NOT EXISTS requests (
@@ -233,10 +411,15 @@ class DailyCollector:
         c.execute(
             "INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
             (k, str(v)))
-        c.commit()          # 必须提交，否则游标不落盘（曾导致下次从 0 重读全量历史）
+        # 必须提交，否则游标不落盘（曾导致下次从 0 重读全量历史）
+        # Commit is mandatory, or the cursor won't persist (this once caused a
+        # full re-read from offset 0 on the next run).
+        c.commit()
 
     def save_state(self):
-        """v1.2.0：6 个 UPSERT 合并为单事务（此前每个 _meta_set 各自 commit → 每轮 6 次 fsync）。"""
+        """v1.2.0：6 个 UPSERT 合并为单事务（此前每个 _meta_set 各自 commit → 每轮 6 次 fsync）。
+        v1.2.0: the 6 UPSERTs merged into a single transaction (previously each
+        _meta_set committed on its own → 6 fsyncs per round)."""
         with self._lock:
             c = self.conn()
             for k, v in (
@@ -257,6 +440,7 @@ class DailyCollector:
         return row["v"] if row else default
 
     # ---------- 游标持久化 ----------
+    # ---------- Cursor persistence ----------
 
     def load_state(self):
         with self._lock:
@@ -266,6 +450,9 @@ class DailyCollector:
             self.engine_ino = self._meta_get("engine_ino")
             # meta 里的值一律是字符串，必须转 int 再比较：
             # 否则 str != int 恒成立 → 每次采集都误判「文件被替换」→ 重读全量日志。
+            # meta values are always strings; convert to int before comparing,
+            # otherwise str != int is always true → every round falsely detects
+            # a replaced file → full log re-read.
             if self.server_ino is not None:
                 self.server_ino = int(self.server_ino)
             if self.engine_ino is not None:
@@ -275,6 +462,9 @@ class DailyCollector:
             self.last_prompt_total = None if lpt in (None, "") else int(lpt)
             # 首次启用（库里没有 init_at 记录）：游标必须置于日志末尾。
             # 否则 offset=0 会把全部历史请求误标成「今天」，污染按日统计。
+            # First-time enable (no init_at in DB): place the cursor at the log
+            # end. Otherwise offset=0 would mislabel all history as "today",
+            # polluting daily stats.
             if self._meta_get("init_at") is None:
                 self.init_cursor_at_end()
             else:
@@ -283,6 +473,14 @@ class DailyCollector:
                 # 污染按日统计与计费（2026-11-22 重启后实测误入 8983 条）。
                 # 正常 20 秒增量只有几 KB，待读窗口超过 1 MiB 即判定为「补齐」，
                 # 直接把游标移到末尾：宁可少算停机期间的历史，不伪造今天的数字。
+                # v1.5.3 startup guard: after a long stop, server_off sits at a
+                # stale position and one catch-up pass would re-read much history;
+                # ts would be "now", mislabeling old requests as "today" and
+                # polluting daily stats and billing (8,983 misdated rows measured
+                # after the 2026-11-22 restart). A normal 20s increment is only a
+                # few KB; a pending window over 1 MiB means "catch-up" — move the
+                # cursor to the end: better to under-count downtime history than
+                # to fabricate today's numbers.
                 for _path, _attr in ((self.server_log, "server_off"),
                                      (self.engine_log, "engine_off")):
                     try:
@@ -298,7 +496,9 @@ class DailyCollector:
                         self.save_state()
 
     def init_cursor_at_end(self):
-        """把游标置于日志末尾：只从此刻起采集，历史不编造日期。"""
+        """把游标置于日志末尾：只从此刻起采集，历史不编造日期。
+        Place the cursor at the log end: collect only from now on; never fabricate
+        dates for history."""
         with self._lock:
             for path, attr_off, attr_ino in (
                     (self.server_log, "server_off", "server_ino"),
@@ -313,6 +513,7 @@ class DailyCollector:
             self.save_state()
 
     # ---------- 增量读取（按原始字节记账，避免编码漂移） ----------
+    # ---------- Incremental reads (accounted in raw bytes, avoiding encoding drift) ----------
 
     def _read_new(self, path, offset, ino_attr):
         """返回 (新增文本, 新偏移, 是否被截断/替换)。
@@ -320,6 +521,13 @@ class DailyCollector:
         v1.2.0 半行保护：读到 EOF 时若最后一行尚未写完（无结尾换行），
         扣住这段不完整数据并把偏移回退到最后一个换行符处，下一轮再拼接读取。
         否则截断的半行会被 splitlines 丢弃、游标却已越过 → 该请求永久丢失。
+
+        Returns (new text, new offset, whether truncated/replaced).
+        v1.2.0 half-line protection: if the last line is still being written when
+        read up to EOF (no trailing newline), hold the incomplete segment back and
+        rewind the offset to the last newline, joining it in the next round.
+        Otherwise a truncated half line would be dropped by splitlines while the
+        cursor had already moved past it → that request is lost forever.
         """
         try:
             st = os.stat(path)
@@ -328,10 +536,10 @@ class DailyCollector:
         old_ino = getattr(self, ino_attr)
         truncated = False
         if old_ino is not None and st.st_ino != old_ino:
-            truncated = True          # 文件被替换（引擎重写 engine log）
+            truncated = True          # 文件被替换（引擎重写 engine log）/ file replaced (engine rewrote its log)
             offset = 0
         if st.st_size < offset:
-            truncated = True          # 文件被截断
+            truncated = True          # 文件被截断 / file truncated
             offset = 0
         if st.st_size == offset:
             setattr(self, ino_attr, st.st_ino)
@@ -345,21 +553,27 @@ class DailyCollector:
             nl = raw.rfind(b"\n")
             if nl == -1:
                 # 整段都不完整（例如刚跨过上一轮扣住的半行）：本轮不消费
+                # The whole segment is incomplete (e.g. just past the half line
+                # held back last round): don't consume it now.
                 return "", offset, truncated
             raw = raw[:nl + 1]
             new_off = offset + len(raw)
         return raw.decode("utf-8", "ignore"), new_off, truncated
 
     # ---------- 采集主流程 ----------
+    # ---------- Main collection flow ----------
 
     def collect_once(self):
-        """采集一轮。返回本次新增的请求数与统计摘要。"""
+        """采集一轮。返回本次新增的请求数与统计摘要。
+        Collect one round. Returns the new request count and a summary dict."""
         with self._lock:
             # 1) engine log：prompt 条目先进 FIFO 队列
+            # 1) engine log: prompt entries go into the FIFO queue first.
             engine_txt, self.engine_off, eng_trunc = self._read_new(
                 self.engine_log, self.engine_off, "engine_ino")
             if eng_trunc:
                 # 引擎重启 → engine log 重写，旧队列作废
+                # Engine restarted → engine log rewritten; old queue invalidated.
                 self.pending = []
                 self.engine_gen += 1
             for line in engine_txt.splitlines():
@@ -379,6 +593,8 @@ class DailyCollector:
                     self.pending[-1]["expert_hit_pct"] = float(mh.group(1))
 
             # 2) server log：单趟顺序扫描（answering 先入段，done 结算该段）
+            # 2) server log: single sequential scan (answering lines enter the
+            # segment first, done lines settle it).
             srv_txt, self.server_off, _ = self._read_new(
                 self.server_log, self.server_off, "server_ino")
             now = time.time()
@@ -420,6 +636,7 @@ class DailyCollector:
                     req["prompt_tokens"] = None
                     req["prompt_src"] = None
                 # FIFO 配对 engine 明细
+                # FIFO-pair engine detail entries.
                 if self.pending:
                     e = self.pending.pop(0)
                     req["prefill_tps"] = e["prefill_tps"]
@@ -450,6 +667,7 @@ class DailyCollector:
 
 
 # ---------------------------------------------------------------- 聚合查询
+# ---------------------------------------------------------------- Aggregation queries
 
 LEGACY_DAY = "legacy"
 
@@ -459,6 +677,11 @@ def _row_get(r, k, default=None):
 
     v1.5.0：聚合路径不再把整表转成 dict（实测 1.4 万行转换 >130ms），
     直接消费 sqlite3.Row；Row 没有 .get()，缺列抛 IndexError。
+
+    A .get() compatible with both dict and sqlite3.Row.
+    v1.5.0: the aggregation path no longer converts the whole table to dict
+    (measured: 14k-row conversion >130ms) and consumes sqlite3.Row directly;
+    Row has no .get(), and missing columns raise IndexError.
     """
     if isinstance(r, dict):
         return r.get(k, default)
@@ -484,6 +707,19 @@ def agg_rows(rs):
         聚合降到 ~30ms。
     dict 行同样支持（缺列补 None，语义等同 .get(k, None)），外部脚本不受影响。
     口径与 v1.3.0 逐键一致，由 /tmp/agg_baseline.json 比对验证。
+
+    v1.5.2: single-pass scan + row data normalized to tuples once, fetched by
+    integer index.
+    Why (measured, 14,375 rows):
+      · Repeated `row["col"]` lookups: sqlite3.Row's string indexing does a
+        LINEAR SCAN of its description; one aggregation performs ~280k lookups
+        × 15-column comparisons ≈ 100ms — this is the real cost;
+      · Converting with `tuple(row)` first (C level, ~0.3µs/row) and then
+        fetching by integer index (O(1)) drops the same aggregation to ~30ms.
+    dict rows are equally supported (missing columns filled with None, semantics
+    equal .get(k, None)); external scripts are unaffected.
+    Metrics are key-by-key identical to v1.3.0, verified against
+    /tmp/agg_baseline.json.
     """
     if rs:
         first = rs[0]
@@ -495,7 +731,8 @@ def agg_rows(rs):
             data = [tuple(r) for r in rs]
         pos = {k: i for i, k in enumerate(keys)}
         missing = [k for k in _AGG_KEYS if k not in pos]
-        if missing:                      # 部分列缺失：补 None 列，语义等同 .get
+        # 部分列缺失：补 None 列，语义等同 .get（missing columns padded with None, like .get）
+        if missing:
             for k in missing:
                 pos[k] = len(keys)
                 keys.append(k)
@@ -685,7 +922,9 @@ def _fetch_rows(c, date_from=None, date_to=None, include_legacy=False,
 
 
 def aggregate_daily(db_path=DEFAULT_DB, date_from=None, date_to=None):
-    """按日聚合（v1.3.0：按天分组后交给 agg_rows；legacy 行无日期，不参与按日）。"""
+    """按日聚合（v1.3.0：按天分组后交给 agg_rows；legacy 行无日期，不参与按日）。
+    Per-day aggregation (v1.3.0: grouped by day then handed to agg_rows; legacy
+    rows are undated and excluded from daily views)."""
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
     try:
         c = sqlite3.connect(db_path, timeout=30)
@@ -723,12 +962,21 @@ def aggregate_all(db_path=DEFAULT_DB, session_only=False, min_ts=0.0):
     - session_only=True：只取 ts ≥ min_ts 的实时采集行（min_ts 由调用方按
       引擎 uptime 计算 = 当前会话窗口；min_ts=0 即采集器启用以来的全部行）；
     - recent / top 直接 SQL 取，不再遍历全表。
+
+    v1.3.0: full aggregation moved to SQLite (millisecond-level), replacing the
+    full re-parse of a 14MB log.
+    - session_only=False: includes legacy backfill rows (= old scope=all coverage);
+    - session_only=True: only real-time collected rows with ts >= min_ts (the
+      caller computes min_ts from engine uptime = current session window;
+      min_ts=0 means all rows since the collector was enabled);
+    - recent / top fetched directly via SQL, no full-table iteration.
     """
     try:
         c = sqlite3.connect(db_path, timeout=30)
         c.row_factory = sqlite3.Row
         if session_only:
             # ts > 0 排除 legacy（ts=0）；ts >= min_ts 限定当前会话窗口
+            # ts > 0 excludes legacy (ts=0); ts >= min_ts limits to the current session window.
             rows = [dict(r) for r in c.execute(
                 "SELECT * FROM requests WHERE ts > 0 AND ts >= ? ORDER BY day, id",
                 (min_ts,))]
@@ -766,6 +1014,14 @@ def seed_legacy(db_path=DEFAULT_DB, server_log=DEFAULT_SERVER_LOG):
     回填后统计链完全走 SQLite，日志可安全轮转（轮转只影响未来增量，历史在库）。
     幂等：meta.legacy_seeded 存在即跳过。只回填 server log 视角（engine log
     在 /tmp 已被重启重写，历史明细本就不可得）。
+
+    v1.3.0: one-time backfill of server-log history from before the collector was
+    enabled (day='legacy').
+    After backfill the statistics chain runs entirely on SQLite, so logs can be
+    safely rotated (rotation only affects future increments; history lives in the
+    DB). Idempotent: skipped if meta.legacy_seeded exists. Only the server-log
+    view is backfilled (the engine log lives in /tmp and is rewritten on restart;
+    its historical detail was never available anyway).
     """
     col = DailyCollector(db_path, server_log)
     c = col.conn()
@@ -775,12 +1031,19 @@ def seed_legacy(db_path=DEFAULT_DB, server_log=DEFAULT_SERVER_LOG):
     reqs, ans_seg = ss.parse_server_log(server_log, session_only=False)
     # 去重边界：采集器启用后每个 done 都已入库（ts>0）。server log 是全量的，
     # 若整段回填会把这段重复计一遍。按已采集行数裁掉日志尾部的对应请求。
+    # Dedup boundary: every done line after the collector was enabled is already
+    # in the DB (ts>0). The server log is complete, so backfilling it whole would
+    # double-count that segment. Trim the matching tail requests by the collected
+    # row count.
     n_collected = c.execute(
         "SELECT COUNT(*) FROM requests WHERE ts > 0").fetchone()[0]
     if n_collected:
         reqs = reqs[:-n_collected] if n_collected < len(reqs) else []
     # answering 稳态按「单趟顺序扫描」逐请求对齐（与 collector 语义一致）：
     # 不能直接用 ans_seg[i] —— 无 answering 行的请求会让段索引错位。
+    # answering steady values are aligned per request via a single sequential
+    # scan (matching collector semantics): ans_seg[i] cannot be used directly —
+    # requests without answering lines would shift the segment indices.
     steady = []
     cur_seg = []
     with open(server_log, errors="ignore") as f:
@@ -804,7 +1067,7 @@ def seed_legacy(db_path=DEFAULT_DB, server_log=DEFAULT_SERVER_LOG):
             "done_tps": r["done_tps"],
             "stop_reason": r["stop_reason"],
             "cancelled": 1 if r.get("cancelled") else 0,
-            "expert_hit_pct": r.get("expert_hit_pct"),  # 可选字段，缺失为 None
+            "expert_hit_pct": r.get("expert_hit_pct"),  # 可选字段，缺失为 None / optional field, None when missing
             "answering_steady": steady[i] if i < len(steady) else None,
             "prompt_tokens": r.get("prompt_tokens"),
             "prefill_tps": None,
@@ -856,6 +1119,13 @@ def storage_status(db_path=DEFAULT_DB, log_dir=None):
     - logs：log_dir（默认取 server log 所在目录）内 strata/dashboard 相关日志，
       现役文件体积 + 轮转产物（.1/.2/….gz）份数与总体积 → 可直接验证
       logrotate 是否真的在轮转、库是否在长大。
+
+    v1.4.0 (item ⑥): storage panel data.
+    - sqlite: size of the main DB + WAL (bytes);
+    - logs: strata/dashboard-related logs in log_dir (defaults to the server
+      log's directory) — active file sizes + rotated artifacts (.1/.2/….gz)
+      count and total size → directly verifies whether logrotate is really
+      rotating and whether the DB is growing.
     """
     out = {"sqlite": None, "logs": None}
     try:

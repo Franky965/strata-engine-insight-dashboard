@@ -147,6 +147,229 @@ __license__: MIT
 
 依赖: 同目录的 strata_stats.py（解析逻辑复用）、strata_daily.py（按日采集）。
 数据口径与已知限制见 strata_stats.py 顶部说明；前端页面底部有同样提示。
+
+
+------ English ------
+
+strata_dashboard.py - Strata engine usage dashboard (zero-dependency HTTP server)
+
+__version__: 1.0
+__updated__: 2026-12-06
+__license__: MIT
+
+
+Revision history:
+  2026-12-06        v1.0    First public release: consolidates statistics, daily
+                          collection, visualization panels, estimated cost and
+                          health monitoring; adds zh/en UI switching (Chinese default).
+                          (Records from the internal iteration phase are not
+                          published with the first release; see git history.)
+  2026-11-18 01:05  v2.6.0  Added "Estimated Cost" panel (bottom of page, always
+                          visible in all views):
+                          (1) [pricing model] Converted at configurable unit
+                              prices (PRICING constant): input cache hit, input
+                              cache miss and output are each billed per M tokens
+                              (yuan). All requests use the same flat model, no
+                              real time-of-day distinction (user-specified).
+                          (2) [mapping] prompt_tokens -> input; reused (KV reuse)
+                              -> cache-hit input; prompt-reused -> miss input;
+                              completion_tokens -> output. NULL reused counts as
+                              0 (all legacy backfill rows are priced as misses -
+                              a conservative upper bound); rows missing
+                              prompt_tokens are charged output cost only and
+                              counted in no_prompt, labeled explicitly in the UI.
+                          (3) [implementation] Backend build_billing() computes
+                              per row and aggregates by day, routed through
+                              _cached (same version cache as stats); added
+                              GET /api/billing. Frontend panel shows total /
+                              daily avg / peak day KPIs, daily cost bars +
+                              cumulative line, per-day detail table (with
+                              cumulative column), refreshed with the 30s poll.
+                          (4) [edge cases] Unit prices centralized in PRICING -
+                              change prices in one place only; legacy rows are
+                              listed as a separate row at the end of the table,
+                              never mixed into daily data; panel notes "locally
+                              computed estimate, not any official bill".
+  2026-11-07 22:50  v2.5.0  Six optimizations (user-specified: all but "auth
+                          lockdown"):
+                          (1) [3 persistence] scope / date range written to
+                              localStorage; refresh, theme switch and reopening
+                              the page no longer fall back to "All History".
+                          (2) [6 theme] Parent page theme switch is now a
+                              postMessage notification (type=strata-theme)
+                              instead of an iframe reload - removes white flash
+                              and lost filters; chart tick/grid colors are
+                              recomputed by JS from body[data-theme] and updated
+                              in place via update('none'); the server no longer
+                              does literal replacement.
+                          (3) [4 perf debt] agg_rows consumes sqlite3.Row
+                              directly (added _row_get for dict compatibility);
+                              dict conversion removed from the aggregation path;
+                              aggregation needs no order, ORDER BY removed.
+                              Measured in strata_daily v1.5.0.
+                          (4) [5 cache] build_stats/build_daily results cached;
+                              key = DB content version (COUNT+MAX(id)) + params,
+                              TTL 60s as backstop. Unchanged DB => identical
+                              results, safe to reuse; concurrent tabs /
+                              phone+PC polling compute only once. Response adds
+                              cache_state=hit|miss (cannot be named "cache" -
+                              collides with the stats block).
+                          (5) [health] Health bar unchanged; /api/health not
+                              cached (measured 36ms, nvidia-smi dominates;
+                              caching would mask real-time temperature).
+  2026-11-07 22:05  v2.4.1  Fixed two embed-mode issues: (1) the whole header
+                          was hidden, which also removed the "All History /
+                          Current Session / Daily" switcher (now only h1 is
+                          hidden); (2) when the iframe is hidden document.hidden
+                          stays false and the dashboard kept polling
+                          /api/stats every 30s (scope=all measured 0.55s) ->
+                          added postMessage pause protocol (type=strata-usage,
+                          paused=true/false).
+  2026-11-07 21:55  v2.4.0  Plan B: added ?embed=1 embed mode (hide page head,
+                          tighter padding) and ?theme=light|dark palette switch
+                          (light theme replaces hardcoded chart tick/grid
+                          colors), for the official web app's Usage tab to
+                          embed via iframe; purely additive - existing / and
+                          /api/* behavior unchanged.
+  2026-11-04 00:10  v2.3.0  Four new features (items 2/4/5/6 of the 11-03
+                          feature list; 1 GPU panel and 3 IM alerts declined by
+                          the user):
+                          (1) [5 vision sidecar] health adds vision_sidecar:
+                              liveness check of the standalone strata-vision
+                              process (pgrep on main process whose cmdline
+                              contains --mmproj, the 0.1.44 vision sidecar). If
+                              the sidecar dies, image input silently 404s;
+                              previously health only checked the main engine,
+                              completely blind to this.
+                          (2) [4 TTFT] Default view adds "Time to First Token
+                              (estimated)" KPI + per-day column (prompt/prefill
+                              estimate, from strata_daily v1.4.0
+                              agg_rows.ttft_est).
+                          (3) [2 source mix] Token panel ratio section adds
+                              prompt-detail source distribution (engine paired
+                              vs server rows), reflecting engine FIFO pairing
+                              quality.
+                          (4) [6 storage panel] health adds storage (sqlite size
+                              + active/rotated log copies, from sd.storage_status),
+                              shown in the health bar -> directly verifies
+                              logrotate is rotating.
+  2026-11-03 22:30  v2.2.0  Four optimizations (items O1-O4 of the 11-03 audit):
+                          (1) [O1 architecture] scope=all now goes through
+                              SQLite (sd.aggregate_all, millisecond-level):
+                              previously every new log line triggered a full
+                              re-parse of 14MB / 198k lines (measured 290ms,
+                              degrading linearly as the log grows). History is
+                              backfilled once into the DB via seed_legacy
+                              (day='legacy', dates not fabricated); the stats
+                              chain is decoupled from the log -> logs can now be
+                              rotated safely (todo #8 cleared). scope=session
+                              keeps log parsing: after rotation the current file
+                              naturally contains only the current session - the
+                              semantics are actually more accurate. Auto-backfill
+                              at startup (idempotent).
+                          (2) [O2 blind spot] health adds host:
+                              {ram_used_gib, ram_total_gib, swap_used_gib,
+                              swap_total_gib} (from /proc/meminfo), shown in the
+                              health bar; swap usage >6 GiB highlighted red.
+                          (3) [O3 resilience] Collector freshness watchdog:
+                              health computes collector.stale_secs (time since
+                              last successful poll); >90s sets
+                              collector.stale=true and the bar shows "collector
+                              stale".
+                          (4) [O4 misc] Startup version string now uses
+                              __version__ (previously hardcoded v2.0.0, out of
+                              sync); matching unit adds MemoryMax=512M (drop-in,
+                              see deployment record).
+  2026-10-27 10:52  v2.1.0  Full optimization pass (performance / edge cases /
+                          maintainability):
+                          (1) [edge] daily from/to date parameter validation:
+                              malformed format or from>to now returns explicit
+                              400 (previously illegal values fed into SQL string
+                              comparison silently returned empty results).
+                          (2) [performance] Parse cache now keeps the latest
+                              entry per scope: previously clear() kept only one,
+                              so switching all/session back and forth re-parsed
+                              134k rows (~190ms) every time -> second request
+                              now ~1ms.
+                          (3) [frontend] Charts updated in place: polling no
+                              longer destroys/recreates (GC churn + visual
+                              flicker); existing instances just swap data +
+                              update('none').
+                          (4) [degradation] If Chart.js fails to load (both
+                              local + CDN down), chart rendering is skipped and
+                              KPIs + tables still render - previously new Chart
+                              threw and crashed the whole render chain mid-way,
+                              taking the tables down too.
+                          (5) [maintainability] Engine status address extracted
+                              to --engine-url parameter; engine port changes no
+                              longer require code edits.
+                          Matching strata_daily v1.2.0: half-line protection /
+                          WAL / cursor in single transaction.
+  2026-10-27 10:20  v2.0.1  Fixed daily-view date filter being unresponsive:
+                          the start/end date inputs lacked change-event
+                          bindings, so changing the date never re-requested
+                          /api/stats. Added onchange="onDailyRange()" to both
+                          inputs and onDailyRange(), which reloads immediately
+                          only in the daily view.
+  2026-10-27 10:40  v2.0.0  Fixed defects found in field testing; added daily
+                          view and engine health bar:
+                          (1) [critical] No scope parameter validation: unknown
+                              values like scope=daily silently degraded to all,
+                              and the JSON scope field was rewritten to the
+                              requested value while the data was full history -
+                              silently wrong data. Now whitelisted; unknown
+                              scope returns 400 listing allowed values.
+                          (2) [misleading metric] Token composition panel mixed
+                              absolute amounts (prompt_sum, in millions) with
+                              percentages in the same progress bars; the prompt
+                              total bar was always 100% wide and could be
+                              misread as "100% share". Split into "Totals
+                              (numbers)" and "Ratios (progress bars)" sections.
+                          (3) [missing metric] Draft acceptance / prompt reuse
+                              rates only cover the engine log current session
+                              segment (measured engine_paired 2004 / 7322 =
+                              27%), yet the panel displayed them side by side
+                              with full-scope metrics. Now coverage is labeled
+                              explicitly next to the metric.
+                          (4) [usability] Chart.js depended on public CDN
+                              (measured first visit 6.3s); charts broke entirely
+                              on intranet outage. Now local /static first, CDN
+                              fallback.
+                          (5) [performance] Every /api/stats re-parsed the
+                              9.3MB / 134k-line log in full (all measured 190ms).
+                              Added parse cache keyed on log mtime+size;
+                              concurrent tabs parse only once.
+                          (6) [observability] Added /api/health: engine version,
+                              model, uptime, concurrency, GPU temp/VRAM,
+                              collector state. Health bar added at the top of
+                              the panel, with engine version shown
+                              automatically as production upgrades.
+                          (7) [robustness] Poll failures no longer just write a
+                              text line: last successful data is kept with a
+                              stale banner and consecutive failure counter;
+                              polling pauses when the page is hidden.
+                          (8) [new] Daily view: data from the new
+                              strata_daily.py incremental collector (SQLite).
+                              Engine logs carry no timestamps, so historical
+                              calls cannot be back-traced by day; daily data
+                              accumulates from the day the collector was
+                              enabled, origin labeled in the UI, no fabricated
+                              historical dates.
+  2026-10-23 22:00  v1.0.0  Initial version: persistent http.server service;
+                            / serves the embedded dark dashboard; /api/stats
+                            reuses strata_stats parsing and outputs JSON.
+
+
+Usage:
+  python3 strata_dashboard.py [--host 0.0.0.0] [--port 3790]
+                               [--no-collector] [--db PATH]
+
+Background: setsid nohup python3 strata_dashboard.py --port 3790 \
+        > dashboard.log 2>&1 &
+
+Dependencies: strata_stats.py in the same directory (parsing logic reuse),
+strata_daily.py (daily collection). See the top of strata_stats.py for data
+semantics and known limitations; the frontend page footer carries the same note.
 """
 
 import argparse
@@ -164,7 +387,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
-__version__ = "1.0"   # v1.0: 开源首发版本，三模块统一版本号
+__version__ = "1.0"   # v1.0: 开源首发版本，三模块统一版本号 / open-source first release, unified version across all three modules
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import strata_stats as ss
@@ -172,34 +395,44 @@ import strata_daily as sd
 
 HERE = Path(__file__).resolve().parent
 # static/ 在仓库根目录（与 src/ 同级），不在 src/ 下
+# static/ lives at the repo root (sibling of src/), not under src/
 STATIC_DIR = (HERE.parent / "static") if (HERE.parent / "static").is_dir() else (HERE / "static")
 DB_PATH = sd.DEFAULT_DB
 
 # 允许的 scope 白名单。未知值必须 400，不能静默降级。
+# Allowed scope whitelist. Unknown values must return 400, never degrade silently.
 SCOPES = ("all", "session", "daily")
 
-# daily 日期参数格式（YYYY-MM-DD）
+# daily 日期参数格式（YYYY-MM-DD）/ daily date parameter format (YYYY-MM-DD)
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 # 引擎状态地址（CLI 可覆盖，引擎换端口不必改代码）
-ENGINE_URL = "http://127.0.0.1:8080/v1/status"  # 按实际引擎地址配置
+# Engine status URL (CLI-overridable; engine port changes need no code edits)
+ENGINE_URL = "http://127.0.0.1:8080/v1/status"  # 按实际引擎地址配置 / configure to your actual engine address
 
 # v2.2.0：统计链全走 SQLite，日志解析缓存（_parse_cache/_log_key）已移除。
 # 日志只由采集线程增量 tail，dashboard 请求路径不再读日志。
+# v2.2.0: the stats chain goes fully through SQLite; the log parse cache
+# (_parse_cache/_log_key) was removed. Logs are only incrementally tailed by
+# the collector thread; the dashboard request path no longer reads logs.
 
 # 健康信息缓存（5s），避免每次页面刷新都打 nvidia-smi
+# Health-info cache (5s) so every page refresh does not hit nvidia-smi
 _health_cache = {"ts": 0, "data": None}
 _health_lock = threading.Lock()
 
-# 采集线程状态
+# 采集线程状态 / Collector thread state
 _collector = None
 _collector_state = {"running": False, "last_run": None, "last_error": None, "runs": 0}
 
 
-# ---------------------------------------------------------------- 引擎健康
+# ---------------------------------------------------------------- 引擎健康 / Engine health
 
 def _fetch_engine_status():
-    """取 Strata 引擎 /v1/status（本地环回，短超时）。"""
+    """取 Strata 引擎 /v1/status（本地环回，短超时）。
+
+    Fetch Strata engine /v1/status (local loopback, short timeout).
+    """
     import urllib.request
     url = ENGINE_URL
     try:
@@ -210,7 +443,10 @@ def _fetch_engine_status():
 
 
 def _fetch_gpu():
-    """取 GPU 温度/显存（nvidia-smi，缺失时返回 None）。"""
+    """取 GPU 温度/显存（nvidia-smi，缺失时返回 None）。
+
+    Fetch GPU temperature/VRAM via nvidia-smi (returns None if unavailable).
+    """
     exe = shutil.which("nvidia-smi")
     if not exe:
         return None
@@ -237,7 +473,12 @@ def _fetch_gpu():
 
 def _today_stats():
     """今日用量：请求数 / 输出 token / 忙时（分钟）/ 零复用率（请求数口径）。
-    数据源 strata_daily.sqlite3 的 requests 表（day = 今天）。"""
+    数据源 strata_daily.sqlite3 的 requests 表（day = 今天）。
+
+    Today's usage: request count / output tokens / busy minutes / zero-reuse
+    rate (request-count basis). Source: requests table of
+    strata_daily.sqlite3 (day = today).
+    """
     try:
         import sqlite3  # noqa: PLC0415
         day = time.strftime("%Y-%m-%d")
@@ -264,7 +505,10 @@ def _today_stats():
 
 
 def _fetch_mem():
-    """v2.2.0（O2）：读 /proc/meminfo，返回主机 RAM/swap 占用（GiB）。"""
+    """v2.2.0（O2）：读 /proc/meminfo，返回主机 RAM/swap 占用（GiB）。
+
+    v2.2.0 (O2): read /proc/meminfo, return host RAM/swap usage in GiB.
+    """
     try:
         info = {}
         with open("/proc/meminfo") as f:
@@ -283,7 +527,11 @@ def _fetch_mem():
 
 
 def _collector_freshness():
-    """v2.2.0（O3）：采集线程看门狗。last_run 距今 >90s 视为停摆。"""
+    """v2.2.0（O3）：采集线程看门狗。last_run 距今 >90s 视为停摆。
+
+    v2.2.0 (O3): collector thread watchdog. last_run older than 90s counts as
+    stalled.
+    """
     lr = _collector_state["last_run"]
     if lr is None:
         return {"stale": not _collector_state["running"], "stale_secs": None}
@@ -297,6 +545,14 @@ def _vision_sidecar():
     视觉是独立的 strata-vision 进程（0.1.44，cmdline 带 --mmproj），主引擎
     /v1/status 的 vision.available 只在主进程视角；侧车进程整个消失时图像输入
     会静默 404。用 /proc 扫描 cmdline 判定存活（零依赖，不跑 pgrep 子进程）。
+
+    v2.3.0 (5): vision sidecar liveness check.
+
+    Vision is a standalone strata-vision process (0.1.44, cmdline with
+    --mmproj); the main engine's /v1/status vision.available only reflects the
+    main process's view. When the sidecar process disappears entirely, image
+    input silently 404s. Liveness is determined by scanning /proc cmdlines
+    (zero-dependency, no pgrep subprocess).
     """
     target = None
     try:
@@ -376,7 +632,7 @@ def _safe_size(path):
         return None
 
 
-# ---------------------------------------------------------------- 统计（v2.2.0：全走 SQLite）
+# ---------------------------------------------------------------- 统计（v2.2.0：全走 SQLite）/ Stats (v2.2.0: fully via SQLite)
 
 def _engine_uptime():
     st = _fetch_engine_status()
@@ -384,11 +640,17 @@ def _engine_uptime():
     return float(up) if isinstance(up, (int, float)) else None
 
 
-# ---------------------------------------------------------------- 结果缓存
+# ---------------------------------------------------------------- 结果缓存 / Result cache
 # v2.5.0（④⑤）：/api/stats 每次都要全表取行 + Python 聚合（实测 211ms@14.4k 行）。
 # 缓存键 = 库内容版本（COUNT(*)+MAX(id)）+ 请求参数：写库只有 INSERT、没有 UPDATE
 # （见 strata_daily 的写路径），版本不变 ⇒ 结果逐字节一致，可安全复用。
 # TTL 只是兜底（防止外部进程绕过本应用直接改库）。
+# v2.5.0 (4/5): /api/stats does a full-table fetch + Python aggregation every
+# time (measured 211ms @ 14.4k rows). Cache key = DB content version
+# (COUNT(*)+MAX(id)) + request params: DB writes are INSERT-only, no UPDATE
+# (see strata_daily's write path), so unchanged version => byte-identical
+# results, safe to reuse. TTL is only a backstop (against external processes
+# modifying the DB behind this app's back).
 CACHE_TTL_S = 60.0
 _CACHE = {}
 _CACHE_LOCK = threading.Lock()
@@ -418,6 +680,8 @@ def _cached(key, builder):
                 _CACHE_STAT["hit"] += 1
             out = dict(hit[2])
             # 注意：agg_rows 的 "cache" 是复用率/专家命中块，不能用同名键
+            # Note: "cache" in agg_rows is the reuse/expert-hit block, so a
+            # same-named key cannot be used here
             out["cache_state"] = "hit"
             return out
     payload = builder()
@@ -438,13 +702,29 @@ def build_stats(scope):
     - session → SQLite 取引擎本次会话窗口（ts ≥ now-uptime）。此前靠解析
       server log 找会话起点，日志一旦轮转就断；改走库后轮转安全。
       引擎状态不可达时退化为「采集器启用以来的全部行」（ts>0）。
-    返回单个 dict（含 recent / top_requests）。"""
+    返回单个 dict（含 recent / top_requests）。
+
+    v2.2.0:
+    - all  -> full SQLite aggregation (incl. legacy backfill rows),
+      millisecond-level, no more log parsing;
+    - session -> SQLite query for the engine's current session window
+      (ts >= now-uptime). Previously the session start was found by parsing
+      the server log, which broke once the log rotated; going through the DB
+      makes rotation safe. When the engine status is unreachable it degrades
+      to "all rows since the collector was enabled" (ts>0).
+    Returns a single dict (incl. recent / top_requests).
+    """
     if scope == "all":
         return _cached(("stats", "all"),
                        lambda: sd.aggregate_all(DB_PATH, session_only=False))
     # session：会话窗口由引擎 uptime 推出；uptime 与墙钟同步推进，min_ts 基本恒定。
     # 缓存键带上「引擎本次启动时刻」（30s 粒度）—— 引擎重启后立即失效，
     # 不会把上一会话的数据当成当前会话返回。
+    # session: the session window is derived from engine uptime; uptime
+    # advances with the wall clock, so min_ts is essentially constant.
+    # The cache key includes the "engine boot instant" (30s granularity) -
+    # it invalidates immediately after an engine restart, so data from the
+    # previous session is never returned as the current session.
     up = _engine_uptime()
     boot = int((time.time() - up) // 30) * 30 if up else 0
     min_ts = (time.time() - up - 60) if up else 0.0
@@ -458,24 +738,34 @@ def build_daily(date_from, date_to):
                    lambda: sd.aggregate_daily(DB_PATH, date_from, date_to))
 
 
-# ---------------------------------------------------------------- 预估费用（v2.6.0）
+# ---------------------------------------------------------------- 预估费用（v2.6.0）/ Estimated cost (v2.6.0)
 # 口径：按可配置单价（下方 PRICING 常量）折算本地用量 → 得到「如果这些用量
 # 发生在该定价下，要花多少钱」的预估。不是任何官方账单，只是对标参照。
 # 映射：prompt→输入；reused(KV 复用)→缓存命中输入；prompt-reused→未命中输入；
 #       completion→输出。reused NULL 按 0（= 全部未命中，保守上界）。
+# Model: local usage converted at configurable unit prices (PRICING constant
+# below) -> an estimate of "what this usage would cost under that pricing".
+# Not any official bill, just a reference benchmark.
+# Mapping: prompt->input; reused (KV reuse)->cache-hit input;
+# prompt-reused->miss input; completion->output. NULL reused counts as 0
+# (= all misses, conservative upper bound).
 PRICING = {
     "model": "Your Model",
     "tier": "example",
-    "input_hit_per_m": 0.02,     # 输入·缓存命中 ¥/M
-    "input_miss_per_m": 1.00,    # 输入·缓存未命中 ¥/M
-    "output_per_m": 4.00,        # 输出 ¥/M
+    "input_hit_per_m": 0.02,     # 输入·缓存命中 ¥/M / input cache hit CNY/M
+    "input_miss_per_m": 1.00,    # 输入·缓存未命中 ¥/M / input cache miss CNY/M
+    "output_per_m": 4.00,        # 输出 ¥/M / output CNY/M
     "source": "edit-me: your pricing source",
     "effective": "2026-01-01",
 }
 
 
 def _billing_of_row(prompt, reused, completion):
-    """单条请求的空闲时段费用（元）。prompt 缺失时只计输出费。"""
+    """单条请求的空闲时段费用（元）。prompt 缺失时只计输出费。
+
+    Idle-time cost of a single request (CNY). When prompt is missing, only
+    output cost is charged.
+    """
     p = prompt or 0
     hit = min(reused or 0, p)
     miss = p - hit
@@ -485,7 +775,11 @@ def _billing_of_row(prompt, reused, completion):
 
 
 def build_billing():
-    """全量按日费用：逐条折算后按 day 汇总。legacy（无日期回填行）单独成行。"""
+    """全量按日费用：逐条折算后按 day 汇总。legacy（无日期回填行）单独成行。
+
+    Full per-day cost: converted row by row, then aggregated by day. legacy
+    (backfilled rows without dates) is listed as a separate row.
+    """
     try:
         c = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True, timeout=30)
         rows = c.execute(
@@ -531,12 +825,16 @@ def build_billing():
     }
 
 
-# ---------------------------------------------------------------- 采集线程
+# ---------------------------------------------------------------- 采集线程 / Collector thread
 
 def _collector_loop(interval=20):
-    """后台增量采集：把日志新增内容写入 SQLite，供按日视图使用。"""
+    """后台增量采集：把日志新增内容写入 SQLite，供按日视图使用。
+
+    Background incremental collection: writes new log content into SQLite for
+    the daily view.
+    """
     col = sd.DailyCollector(DB_PATH)
-    col.load_state()          # 首次会自动把游标置于日志末尾（不编造历史日期）
+    col.load_state()          # 首次会自动把游标置于日志末尾（不编造历史日期）/ first run positions the cursor at the log tail (no fabricated historical dates)
     _collector_state["running"] = True
     while True:
         try:
@@ -636,6 +934,7 @@ HTML = r"""<!DOCTYPE html>
   .scroll::-webkit-scrollbar{width:8px;height:8px}
   .scroll::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
   /* v2.4.0 嵌入模式：供官方 Web app 的 Usage 标签以 iframe 引用（?embed=1[&theme=light|dark]） */
+  /* v2.4.0 embed mode: for the official web app's Usage tab to embed via iframe (?embed=1[&theme=light|dark]) */
   body.embed{padding:12px 14px}
   body.embed header{margin-bottom:8px}
   body.embed header h1{display:none}
@@ -664,7 +963,7 @@ HTML = r"""<!DOCTYPE html>
 
   <div class="kpis" id="kpis"></div>
 
-  <!-- 全部历史 / 当前会话 -->
+  <!-- 全部历史 / 当前会话 / All history / current session -->
   <div id="viewDefault">
     <div class="grid2">
       <div class="panel"><h2 data-i18n="pBuckets">上下文分档</h2><div class="chartbox"><canvas id="c1"></canvas></div></div>
@@ -683,7 +982,7 @@ HTML = r"""<!DOCTYPE html>
     <div class="panel" style="margin-bottom:16px"><h2 data-i18n="pRecent">最近请求</h2><div class="scroll" style="max-height:260px"><table id="recenttbl"></table></div></div>
   </div>
 
-  <!-- 按日查看 -->
+  <!-- 按日查看 / Daily view -->
   <div id="viewDaily" style="display:none">
     <div class="panel" style="margin-bottom:12px">
       <h2 data-i18n="scopeDaily">按日查看</h2>
@@ -706,7 +1005,7 @@ HTML = r"""<!DOCTYPE html>
     <div class="panel"><h2 data-i18n="pDailyTable">每日明细表</h2><div class="scroll" style="max-height:340px"><table id="dailytbl"></table></div></div>
   </div>
 
-  <!-- 预估费用（v2.6.0：全视图常驻，页面最底部） -->
+  <!-- 预估费用（v2.6.0：全视图常驻，页面最底部） / Estimated cost (v2.6.0: always visible in all views, page bottom) -->
   <div class="panel" id="billingPanel" style="margin-bottom:16px">
     <h2 data-i18n="pBilling">预估费用</h2>
     <div class="kpis" id="billingKpis" style="margin:0 0 12px"></div>
@@ -724,11 +1023,11 @@ HTML = r"""<!DOCTYPE html>
 var SCOPE = 'all', PAUSED = false, C1 = null, C2 = null, D1=null,D2=null,D3=null,D4=null,CBILL=null;
 var TIMER = null, LAST_OK = null, FAIL_N = 0, INFLIGHT = false;
 
-/* ---------- v2.7.0：i18n 中英文 ---------- */
+/* ---------- v2.7.0：i18n 中英文 / i18n Chinese & English ---------- */
 var LANG_KEY = 'strata.dash.lang';
 var LANG = (function(){
   var forced = (typeof STRATA_LANG_FORCE !== 'undefined') ? STRATA_LANG_FORCE : null;
-  if(forced === 'zh' || forced === 'en') return forced;   // ?lang= 预置优先
+  if(forced === 'zh' || forced === 'en') return forced;   // ?lang= 预置优先 / ?lang= preset takes priority
   try{ var v = localStorage.getItem(LANG_KEY); if(v === 'en' || v === 'zh') return v; }catch(e){}
   return (navigator.language || 'zh').toLowerCase().indexOf('zh') === 0 ? 'zh' : 'en';
 })();
@@ -898,7 +1197,7 @@ function applyLang(){
   });
   try{ localStorage.setItem(LANG_KEY, LANG); }catch(e){}
 }
-var LAST = { stats: null, health: null, billing: null };  // 语言切换时免网络重渲染
+var LAST = { stats: null, health: null, billing: null };  // 语言切换时免网络重渲染 / re-render without network on language switch
 function toggleLang(){
   LANG = (LANG === 'zh') ? 'en' : 'zh';
   applyLang();
@@ -910,6 +1209,9 @@ function toggleLang(){
 
 /* v2.5.0（③）：scope 与日期区间持久化。此前 SCOPE 只是内存变量，刷新、
    主题切换重载、重开页面都会回落到「全部历史」，筛选条件白设一遍。 */
+/* v2.5.0 (3): persist scope and date range. Previously SCOPE was only an
+   in-memory variable; refresh, theme-switch reload and reopening the page
+   all fell back to "All History", so the filter setup was wasted. */
 var UI_KEY = 'strata.dash.ui.v1';
 function saveUI(){
   try{
@@ -936,6 +1238,9 @@ function restoreUI(){
 
 /* v2.5.0（⑥）：图表取色。父页面（官方 Web app）切主题时通过 postMessage
    通知，不重载 iframe；已有图表靠 update('none') 原地换色，不重新拉数据。 */
+/* v2.5.0 (6): chart colors. The parent page (official web app) notifies a
+   theme switch via postMessage without reloading the iframe; existing charts
+   recolor in place via update('none') without refetching data. */
 function isLight(){ return document.body.getAttribute('data-theme') === 'light'; }
 function TK(){ return isLight() ? '#4d5563' : '#9aa3b2'; }
 function GD(){ return isLight() ? '#e2e5ec' : '#2a2f3a'; }
@@ -977,12 +1282,13 @@ function setScope(btn){
 }
 
 /* 日期筛选：改完起止日期立即重新拉取（仅按日视图生效） */
+/* Date filter: refetch immediately after changing start/end dates (daily view only) */
 function onDailyRange(){
   saveUI();
   if(SCOPE === 'daily') load();
 }
 
-/* ---------- 状态与失败处理 ---------- */
+/* ---------- 状态与失败处理 / Status & failure handling ---------- */
 function setStatus(text, bad){
   document.getElementById('status').textContent = text;
   var d = document.getElementById('statusdot');
@@ -998,7 +1304,7 @@ function stamp(){
     T('updated') + ' ' + new Date().toLocaleTimeString(LANG === 'zh' ? 'zh-CN' : 'en-US');
 }
 
-/* ---------- 健康条 ---------- */
+/* ---------- 健康条 / Health bar ---------- */
 function renderHealth(h){
   var el = document.getElementById('health');
   if(!h || h.error){ el.innerHTML = '<span class="dot bad"></span>' + T('engineUnreachable'); return; }
@@ -1023,18 +1329,21 @@ function renderHealth(h){
   if(h.host){
     var hs = h.host;
     // swap >6 GiB 标红（conversation cache 的内存代价监控点）
+    // flag swap >6 GiB red (monitoring point for conversation-cache memory cost)
     var swapBad = hs.swap_used_gib != null && hs.swap_used_gib > 6;
     parts.push('<span class="sep"></span>');
     parts.push(T('memory') + ' <b>' + hs.ram_used_gib + '/' + hs.ram_total_gib + ' GiB</b>' +
       ' · swap <b class="' + (swapBad?'warn':'') + '">' + hs.swap_used_gib + '/' + hs.swap_total_gib + ' GiB</b>');
   }
   // v2.3.0（⑤）：视觉侧车进程存活（独立于主引擎的 strata-vision，挂了图像输入静默 404）
+  // v2.3.0 (5): vision sidecar process liveness (standalone strata-vision; if it dies, image input silently 404s)
   if(h.vision_sidecar && h.vision_sidecar.checked){
     parts.push('<span class="sep"></span>');
     parts.push(T('visionSidecar') + ' <span class="pill ' + (h.vision_sidecar.alive?'ok':'bad') + '">' +
       (h.vision_sidecar.alive ? (T('alive') + (h.vision_sidecar.rss_mib ? ' ' + fmt(h.vision_sidecar.rss_mib) + 'MiB' : '')) : T('processMissing')) + '</span>');
   }
   // v2.3.0（⑥）：存储面板——sqlite 体积 + 日志轮转份数（验证 logrotate 真在轮转）
+  // v2.3.0 (6): storage panel - sqlite size + rotated log copies (verifies logrotate is really rotating)
   if(h.storage){
     var sb = h.storage, parts2 = [];
     if(sb.sqlite) parts2.push(T('db') + ' <b>' + (sb.sqlite.db_bytes/1048576).toFixed(1) + 'MB</b>');
@@ -1073,7 +1382,7 @@ function fmtDur(s){
   return m + T('mins');
 }
 
-/* ---------- 主加载 ---------- */
+/* ---------- 主加载 / Main load ---------- */
 function load(){
   if(INFLIGHT) return;
   INFLIGHT = true;
@@ -1112,7 +1421,7 @@ function loadHealth(){
     .catch(function(){ renderHealth(null); });
 }
 
-/* ---------- 预估费用（v2.6.0，全视图常驻） ---------- */
+/* ---------- 预估费用（v2.6.0，全视图常驻） / Estimated cost (v2.6.0, always visible in all views) ---------- */
 function loadBilling(){
   fetch('/api/billing').then(function(r){
     if(!r.ok) return r.json().then(function(j){ throw new Error(j.error||('HTTP '+r.status)); });
@@ -1145,6 +1454,7 @@ function renderBilling(b){
         '@' + P.output_per_m + '/M');
 
   // 图表：每日费用柱状 + 累计折线（legacy 不计入按日曲线，只进总额与表尾）
+  // Chart: daily cost bars + cumulative line (legacy excluded from the daily curve, only in totals and the table tail)
   var labels = days.map(function(d){ return d.date; });
   var costs  = days.map(function(d){ return d.cost; });
   var cum = []; var s = 0;
@@ -1184,7 +1494,7 @@ function renderBilling(b){
                    h: noPrompt ? esc(T('billNoPrompt', {a: fmt(noPrompt)}) + ' ') : ''});
 }
 
-/* ---------- 默认视图 ---------- */
+/* ---------- 默认视图 / Default view ---------- */
 function kpi(lab, val, sub){
   return '<div class="kpi"><div class="lab">' + lab + '</div><div class="val">' + val +
          '</div><div class="sub">' + (sub||'') + '</div></div>';
@@ -1217,6 +1527,7 @@ function renderDefault(d){
 }
 
 /* Token 面板拆成「总量（数值）」与「比率（进度条）」，避免绝对量被误读成百分比 */
+/* Token panel split into "Totals (numbers)" and "Ratios (bars)" so absolute amounts are not misread as percentages */
 function drawTokenPanels(t, ca, dr, d){
   var totals = [
     [T('promptTotal'), fmt(t.prompt_sum)],
@@ -1235,6 +1546,7 @@ function drawTokenPanels(t, ca, dr, d){
   document.getElementById('tokenTotals').innerHTML = th;
 
   // v2.3.0（②）：prompt 明细来源分布——engine FIFO 配对 vs server 行兜底
+  // v2.3.0 (2): prompt-detail source mix - engine FIFO pairing vs server-row fallback
   var ps = d.prompt_src || {};
   var psTotal = (ps.engine || 0) + (ps.server || 0);
   var psPct = psTotal ? ((ps.engine || 0) * 100.0 / psTotal) : null;
@@ -1306,7 +1618,7 @@ function drawRecent(rc){
   document.getElementById('recenttbl').innerHTML = h;
 }
 
-/* ---------- 按日视图 ---------- */
+/* ---------- 按日视图 / Daily view ---------- */
 function toISODate(d){
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 }
@@ -1395,8 +1707,9 @@ function renderDaily(d){
 }
 
 function mkChart2(id, holder, data, axes){
-  if(typeof Chart === 'undefined'){ return; }   // Chart.js 加载失败：跳过图表，KPI/表格照常
+  if(typeof Chart === 'undefined'){ return; }   // Chart.js 加载失败：跳过图表，KPI/表格照常 / Chart.js failed to load: skip charts, KPIs/tables as usual
   // 原地更新：已有实例只换 data，避免每 30s 轮询销毁重建（GC 抖动 + 视觉闪烁）
+  // In-place update: existing instances only swap data, avoiding destroy/rebuild on every 30s poll (GC churn + visual flicker)
   if(holder){
     holder.data = data;
     holder.options.scales.y.title.text  = (axes.y&&axes.y.title)||'';
@@ -1413,14 +1726,14 @@ function mkChart2(id, holder, data, axes){
   if(id==='d2') D2=c; else if(id==='d3') D3=c; else if(id==='d4') D4=c; else D1=c;
 }
 
-/* ---------- 启动 ---------- */
+/* ---------- 启动 / Startup ---------- */
 applyLang();
 restoreUI();
 load();
 loadHealth();
 loadBilling();
 TIMER = setInterval(function(){
-  if(document.hidden || PAUSED) return;   // 页面不可见或父页面已切走 Usage 时暂停轮询
+  if(document.hidden || PAUSED) return;   // 页面不可见或父页面已切走 Usage 时暂停轮询 / pause polling when page hidden or parent switched away from Usage
   load(); loadHealth(); loadBilling();
 }, 30000);
 document.addEventListener('visibilitychange', function(){
@@ -1428,10 +1741,12 @@ document.addEventListener('visibilitychange', function(){
 });
 /* 嵌入模式：父页面（官方 Web app）切走 Usage 标签时冻结轮询，回来时立即补一次。
    跨源 iframe 无法自行感知“被 display:none 隐藏”，只能靠 postMessage 通知。 */
+/* Embed mode: freeze polling when the parent page (official web app) switches away from the Usage tab, and refresh immediately when it returns.
+   A cross-origin iframe cannot sense "hidden via display:none" by itself, so it relies on postMessage notifications. */
 window.addEventListener('message', function(ev){
   var d = ev.data;
   if(!d) return;
-  if(d.type === 'strata-theme'){ applyTheme(d.theme); return; }   // v2.5.0 主题联动
+  if(d.type === 'strata-theme'){ applyTheme(d.theme); return; }   // v2.5.0 主题联动 / theme linkage
   if(d.type !== 'strata-usage') return;
   PAUSED = !!d.paused;
   if(!PAUSED){ load(); loadHealth(); loadBilling(); }
@@ -1471,6 +1786,7 @@ class Handler(BaseHTTPRequestHandler):
                 scope = qs.get("scope", ["all"])[0]
                 if scope not in SCOPES:
                     # 未知 scope 必须显式报错，不能静默降级为 all（会返回错误数据）
+                    # Unknown scope must return an explicit error, never degrade silently to all (would return wrong data)
                     self._json({
                         "error": "unknown scope",
                         "scope": scope,
@@ -1482,6 +1798,8 @@ class Handler(BaseHTTPRequestHandler):
                     d_to = qs.get("to", [None])[0]
                     # 日期必须显式校验：非法值进 SQL 字符串比较只会静默返回空结果，
                     # 与「未知 scope 必须 400」的原则一致，不给静默错数据留口子。
+                    # Dates must be validated explicitly: illegal values fed into SQL string comparison silently return empty results.
+                    # Consistent with the "unknown scope must return 400" principle - no room for silently wrong data.
                     for name, val in (("from", d_from), ("to", d_to)):
                         if val is not None and not DATE_RE.fullmatch(val):
                             self._json({"error": f"invalid {name} date", name: val,
@@ -1521,6 +1839,10 @@ class Handler(BaseHTTPRequestHandler):
                 # ?theme=light|dark 设定初始调色板。v2.5.0：图表刻度/网格色不再由
                 # 服务端替换字面量，改由前端 TK()/GD() 按 body[data-theme] 现算，
                 # 这样父页面切换主题可用 postMessage 原地换色，无需重载 iframe。
+                # v2.4.0: ?embed=1 hides its own page head (for the official web app's Usage tab to embed via iframe);
+                # ?theme=light|dark sets the initial palette. v2.5.0: chart tick/grid colors are no longer literal-replaced
+                # by the server; the frontend TK()/GD() compute them from body[data-theme] instead,
+                # so a parent theme switch can recolor in place via postMessage without reloading the iframe.
                 qs = parse_qs(u.query)
                 embed = qs.get("embed", ["0"])[0].lower() in ("1", "true", "yes", "on")
                 theme = (qs.get("theme", [""])[0] or "").lower()
@@ -1532,6 +1854,8 @@ class Handler(BaseHTTPRequestHandler):
                 if lang in ("zh", "en"):
                     # 预置语言：注入全局变量，LANG 初始化时优先于 localStorage/浏览器探测。
                     # 用 HTML 首个 script 标签（chart.umd.js）作为锚点，避免误中内嵌 <script>。
+                    # Preset language: inject a global variable; LANG init prefers it over localStorage / browser detection.
+                    # Anchor on the first <script> tag in the HTML (chart.umd.js) to avoid hitting the embedded <script>.
                     html = html.replace(
                         '<script src="/static/chart.umd.js"',
                         f"<script>var STRATA_LANG_FORCE = '{lang}';</script>\n"
@@ -1564,6 +1888,8 @@ def main():
 
     # v2.2.0：启动时确保启用前的历史已回填进库（幂等，已回填则秒级跳过）。
     # 回填后 all 视图覆盖面 = 旧日志解析口径；失败不致命，降级继续跑。
+    # v2.2.0: at startup, ensure pre-enablement history is backfilled into the DB (idempotent; already-backfilled skips in seconds).
+    # After backfill, the all-view coverage equals the old log-parsing scope; failure is non-fatal - degrade and keep running.
     try:
         seed = sd.seed_legacy(DB_PATH, ss.DEFAULT_SERVER_LOG)
         if not seed.get("skipped"):

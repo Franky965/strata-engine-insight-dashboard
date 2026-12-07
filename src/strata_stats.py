@@ -36,8 +36,63 @@ __license__: MIT
   - server log 与 engine log 是同一批请求的两个视角（server: done/answering；
     engine: prompt/prefill/drafts）。engine log 位于 /tmp，引擎重启即重写，
     因此 engine 条目按尾部对齐与最近的 done 配对。
-  - answering 行无法归属到具体请求（无 id），稳态速度按请求间的连续段分组，
-    取每段最后一条（该请求的收敛值），再汇总中位数。
+    - answering 行无法归属到具体请求（无 id），稳态速度按请求间的连续段分组，
+      取每段最后一条（该请求的收敛值），再汇总中位数。
+
+----------------------------------------------------------------------
+English
+----------------------------------------------------------------------
+
+strata_stats.py — Parse Strata engine logs and output model-call statistics JSON
+(read-only; never modifies the logs).
+
+__version__: 1.0
+__updated__: 2026-12-06
+__license__: MIT
+
+Revision history:
+  2026-12-06        v1.0    First public release: merges server log and engine log;
+                          outputs call counts, tokens, speeds, cache hit rates, and
+                          context-bucket distribution statistics (earlier
+                          development-stage iterations were not published with the
+                          first release).
+  2026-10-23 18:40  v1.0.2  Further prompt-line compatibility: a new "N generated in
+                          X ms (Y tok/s)" segment appears after prefill (collected
+                          as gen_tps, a pure per-request decode metric); the drafts
+                          segment moved after it; all three regex segments made
+                          optional.
+  2026-10-23 18:30  v1.0.1  Prompt-line compatibility: new format "N reused + M read"
+                          (no "of" total), old format "N reused + M of T read"; the
+                          "of" segment made optional. Server-log reading-the-prompt
+                          progress lines now carry the prompt total (overwritten
+                          across restarts).
+  2026-10-23 18:00  v1.0.0  Initial version: merges server log (done/answering/expert
+                          cache hit) with engine log (prompt/reused/prefill/drafts);
+                          outputs call counts, tokens, speeds, cache hit rates, and
+                          context-bucket distribution statistics.
+
+Usage:
+  python3 strata_stats.py [--server-log PATH] [--engine-log PATH]
+                          [--session] [--format json|md] [--top N]
+
+  --server-log  Strata server log (default in DEFAULT_SERVER_LOG; configure as needed)
+  --engine-log  Strata engine log (default in DEFAULT_ENGINE_LOG; configure as needed)
+  --session     Count only the current engine session (the engine log is inherently
+                the current session; the server log is split at the last start marker)
+  --format      Output format: json (default, for upper-layer rendering) or md
+                (human-readable summary)
+  --top         Number of entries in the Top-N largest-request list (default 5,
+                0 = off)
+
+Design notes:
+  - server log and engine log are two views of the same batch of requests (server:
+    done/answering; engine: prompt/prefill/drafts). The engine log lives in /tmp and
+    is rewritten on engine restart, so engine entries are tail-aligned with the most
+    recent done lines.
+  - answering lines cannot be attributed to a specific request (no id); steady-state
+    speeds are grouped into contiguous segments between requests, the last value of
+    each segment (that request's converged value) is taken, and the median is
+    computed over them.
 """
 
 import argparse
@@ -49,6 +104,7 @@ import sys
 __version__ = "1.0"
 
 # 日志路径：按实际部署环境配置，以下为占位示例
+# Log paths: configure for your deployment; the values below are placeholders.
 DEFAULT_SERVER_LOG = "/var/log/strata/server.log"
 DEFAULT_ENGINE_LOG = "/var/log/strata/engine.log"
 
@@ -71,6 +127,8 @@ RE_PROMPT = re.compile(
 )
 RE_SESSION_START = re.compile(r"filling the GPU's expert cache|starting the engine")
 # Qwen4: done 行不带 expert cache，engine log 的 decode 行带，供采集时补齐
+# Qwen4: done lines carry no expert-cache figure; engine-log decode lines do,
+# used to backfill it during collection.
 RE_HITRATE = re.compile(r"decode expert cache hit rate: ([\d.]+)%")
 RE_READING = re.compile(r"reading the prompt: ([\d,]+) of ([\d,]+) tokens")
 
@@ -83,7 +141,8 @@ def bucket_of(pt):
 
 
 def parse_server_log(path, session_only):
-    """返回 (requests, answering_segments)。requests: list[dict]"""
+    """返回 (requests, answering_segments)。requests: list[dict]
+    Returns (requests, answering_segments). requests: list[dict]"""
     try:
         with open(path, errors="ignore") as f:
             lines = f.readlines()
@@ -132,7 +191,8 @@ def parse_server_log(path, session_only):
 
 
 def parse_engine_log(path):
-    """engine log: prompt 行（/tmp，天然当前会话）"""
+    """engine log: prompt 行（/tmp，天然当前会话）
+    engine log: prompt lines (lives in /tmp, inherently the current session)."""
     try:
         with open(path, errors="ignore") as f:
             lines = f.readlines()
@@ -158,7 +218,11 @@ def parse_engine_log(path):
 
 def merge(requests, engine):
     """engine 按尾部对齐与 requests 配对（engine 覆盖时间范围通常更短）。
-    engine 数据优先（含 reused/prefill/drafts），server 来源只补 prompt 总数。"""
+    engine 数据优先（含 reused/prefill/drafts），server 来源只补 prompt 总数。
+
+    Engine entries are tail-aligned with requests (the engine log usually covers a
+    shorter time range). Engine data wins (carries reused/prefill/drafts); the
+    server source only fills in the prompt total."""
     if not engine:
         return requests
     n = min(len(requests), len(engine))

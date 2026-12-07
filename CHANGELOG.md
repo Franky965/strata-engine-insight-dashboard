@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.0] - 2026-12-06
 
 首个公开发布版本。整合了开发期迭代的全部功能，首次以统一版本号 1.0 对外发布。
+First public release. Consolidates all features from the development-phase iterations, released publicly under the unified version 1.0 for the first time.
 
 ### Added
 - Zero-dependency Python HTTP service serving an embedded dashboard
