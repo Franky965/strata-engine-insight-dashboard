@@ -1,5 +1,5 @@
 [Unit]
-Description=Strata Engine Insight Dashboard (port 3790)
+Description=Strata Usage Dashboard (port 3790)
 After=network.target
 
 [Service]

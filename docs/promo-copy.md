@@ -1,6 +1,6 @@
-# 社区发布文案 — strata-engine-insight-dashboard
+# 社区发布文案 — strata-usage-dashboard
 
-仓库地址：https://github.com/Franky965/strata-engine-insight-dashboard
+仓库地址：https://github.com/Franky965/strata-usage-dashboard
 
 ---
 
@@ -84,7 +84,7 @@ MIT 协议，代码在 GitHub，欢迎 star / issue / PR。
 ## 通用一句话版（适合 Twitter/微博/即刻等）
 
 开源了一个零依赖的 LLM 推理引擎监控面板：纯 Python 标准库，不用装任何依赖，带中英文界面和暗色主题。MIT 协议。
-https://github.com/Franky965/strata-engine-insight-dashboard
+https://github.com/Franky965/strata-usage-dashboard
 
 ---
 

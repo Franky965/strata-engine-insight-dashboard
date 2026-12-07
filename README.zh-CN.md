@@ -1,11 +1,11 @@
 
-# Strata 引擎洞察面板
+# Strata 用量看板
 
 > [English](README.md) | **中文**
 
 
 
-**Strata 引擎洞察面板**——面向 Strata 推理引擎的零依赖用量洞察看板。纯 Python 标准库实现，无需 `pip install`，开箱即用。
+**Strata 用量看板**——面向 Strata 推理引擎的零依赖用量看板。纯 Python 标准库实现，无需 `pip install`，开箱即用。
 
 [![许可证: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-blue.svg)](https://www.python.org/)
@@ -13,7 +13,7 @@
 [![双语界面](https://img.shields.io/badge/UI-zh%2Fen-orange.svg)](#功能特性)
 [![代码规范](https://img.shields.io/badge/code%20style-PEP8-lightgrey.svg)](#)
 
-![Strata 引擎洞察面板 — 监控视图](docs/images/monitor.jpg)
+![Strata 用量看板 — 监控视图](docs/images/monitor.jpg)
 
 ## 功能特性
 
@@ -25,7 +25,7 @@
 - **Web 界面**：内置 HTTP 服务 + Chart.js 图表，深色/浅色主题，支持 iframe 嵌入模式
 - **双语界面**：中文（默认）与英文，页头一键切换；选择持久化，`?lang=zh|en` 可预置嵌入页语言
 
-![Strata 引擎洞察面板 — 用量视图](docs/images/usage.jpg)
+![Strata 用量看板 — 用量视图](docs/images/usage.jpg)
 
 ## 架构
 
@@ -53,8 +53,8 @@ Web 界面（Chart.js 图表）
 
 1. 克隆仓库：
 ```bash
-git clone https://github.com/Franky965/strata-engine-insight-dashboard.git
-cd strata-engine-insight-dashboard
+git clone https://github.com/Franky965/strata-usage-dashboard.git
+cd strata-usage-dashboard
 ```
 
 2. 在 `src/strata_stats.py` 中配置日志路径：
@@ -148,7 +148,7 @@ PRICING = {
 ## 项目结构
 
 ```
-strata-engine-insight-dashboard/
+strata-usage-dashboard/
 ├── src/
 │   ├── strata_stats.py       # 日志解析器（只读）
 │   ├── strata_daily.py       # 增量采集器 → SQLite

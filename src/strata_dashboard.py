@@ -864,7 +864,7 @@ HTML = r"""<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Strata Engine Insight</title>
+<title>Strata Usage</title>
 <script src="/static/chart.umd.js" onerror="this.remove();var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js';document.head.appendChild(s);"></script>
 <style>
   :root{
@@ -1034,7 +1034,7 @@ var LANG = (function(){
 
 var I18N = {
   zh: {
-    title: 'Strata 引擎洞察',
+    title: 'Strata 用量看板',
     scopeAll: '全部历史', scopeSession: '当前会话', scopeDaily: '按日查看',
     langBtn: '中文',
     loading: '加载中…', loadingEngine: '加载引擎状态…',
@@ -1107,7 +1107,7 @@ var I18N = {
     billFail: '计费数据加载失败：', billUnavailable: '计费不可用：'
   },
   en: {
-    title: 'Strata Engine Insight',
+    title: 'Strata Usage',
     scopeAll: 'All History', scopeSession: 'Current Session', scopeDaily: 'Daily',
     langBtn: 'EN',
     loading: 'Loading…', loadingEngine: 'Loading engine status…',

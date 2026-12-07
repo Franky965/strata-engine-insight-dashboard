@@ -1,9 +1,9 @@
-# Strata Engine Insight Dashboard（Strata 引擎洞察面板）
+# Strata Usage Dashboard（Strata 用量看板）
 
 > **English** | [中文](README.zh-CN.md)
 
 
-A zero-dependency engine usage insight dashboard for Strata inference engines. Pure Python standard library — no pip install required.
+A zero-dependency usage dashboard for Strata inference engines. Pure Python standard library — no pip install required.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-blue.svg)](https://www.python.org/)
@@ -11,7 +11,7 @@ A zero-dependency engine usage insight dashboard for Strata inference engines. P
 [![Bilingual](https://img.shields.io/badge/UI-zh%2Fen-orange.svg)](#features)
 [![Code Style](https://img.shields.io/badge/code%20style-PEP8-lightgrey.svg)](#)
 
-![Strata Engine Insight Dashboard — Monitor view](docs/images/monitor.jpg)
+![Strata Usage Dashboard — Monitor view](docs/images/monitor.jpg)
 
 ## Features
 
@@ -23,7 +23,7 @@ A zero-dependency engine usage insight dashboard for Strata inference engines. P
 - **Web Interface**: Built-in HTTP server with Chart.js visualizations, dark/light theme support, embed mode
 - **Bilingual UI**: Chinese (default) and English, switchable from the header; choice persists across reloads, and `?lang=zh|en` presets it for embedded use
 
-![Strata Engine Insight Dashboard — Usage view](docs/images/usage.jpg)
+![Strata Usage Dashboard — Usage view](docs/images/usage.jpg)
 
 ## Architecture
 
@@ -51,8 +51,8 @@ Web UI with Chart.js charts
 
 1. Clone this repository:
 ```bash
-git clone https://github.com/Franky965/strata-engine-insight-dashboard.git
-cd strata-engine-insight-dashboard
+git clone https://github.com/Franky965/strata-usage-dashboard.git
+cd strata-usage-dashboard
 ```
 
 2. Configure log paths in `src/strata_stats.py`:
@@ -146,7 +146,7 @@ Parameters:
 ## Project Structure
 
 ```
-strata-engine-insight-dashboard/
+strata-usage-dashboard/
 ├── src/
 │   ├── strata_stats.py       # Log parser (read-only)
 │   ├── strata_daily.py       # Incremental collector → SQLite

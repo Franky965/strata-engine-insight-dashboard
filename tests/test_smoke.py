@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Smoke tests for Strata Engine Insight Dashboard.
+Smoke tests for Strata Usage Dashboard.
 
 These tests verify basic functionality without requiring actual Strata logs.
 Run with: python3 -m pytest tests/test_smoke.py -v
