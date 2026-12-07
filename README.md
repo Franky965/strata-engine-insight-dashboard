@@ -2,6 +2,12 @@
 
 A zero-dependency engine usage insight dashboard for Strata inference engines. Pure Python standard library — no pip install required.
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-blue.svg)](https://www.python.org/)
+[![Zero Dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen.svg)](#installation)
+[![Bilingual](https://img.shields.io/badge/UI-zh%2Fen-orange.svg)](#features)
+[![Code Style](https://img.shields.io/badge/code%20style-PEP8-lightgrey.svg)](#)
+
 ## Features
 
 - **Usage Statistics**: Call count, prompt/completion tokens, throughput (tok/s), context distribution, Top-N large requests
