@@ -36,8 +36,8 @@ __license__: MIT
   - server log 与 engine log 是同一批请求的两个视角（server: done/answering；
     engine: prompt/prefill/drafts）。engine log 位于 /tmp，引擎重启即重写，
     因此 engine 条目按尾部对齐与最近的 done 配对。
-    - answering 行无法归属到具体请求（无 id），稳态速度按请求间的连续段分组，
-      取每段最后一条（该请求的收敛值），再汇总中位数。
+  - answering 行无法归属到具体请求（无 id），稳态速度按请求间的连续段分组，
+    取每段最后一条（该请求的收敛值），再汇总中位数。
 
 ----------------------------------------------------------------------
 English
