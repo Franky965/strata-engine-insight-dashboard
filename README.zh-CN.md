@@ -1,7 +1,7 @@
 
-# 中文介绍
+# Strata 引擎洞察面板
 
-> 中文 | [English](README.md)
+> [English](README.md) | **中文**
 
 
 
@@ -9,8 +9,8 @@
 
 [![许可证: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-blue.svg)](https://www.python.org/)
-[![零依赖](https://img.shields.io/badge/dependencies-zero-brightgreen.svg)](#中文介绍)
-[![双语界面](https://img.shields.io/badge/UI-zh%2Fen-orange.svg)](#中文介绍)
+[![零依赖](https://img.shields.io/badge/dependencies-zero-brightgreen.svg)](#功能特性)
+[![双语界面](https://img.shields.io/badge/UI-zh%2Fen-orange.svg)](#功能特性)
 [![代码规范](https://img.shields.io/badge/code%20style-PEP8-lightgrey.svg)](#)
 
 ![Strata 引擎洞察面板 — 监控视图](docs/images/monitor.jpg)

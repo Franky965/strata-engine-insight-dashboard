@@ -1,6 +1,6 @@
-# Strata Engine Insight Dashboard
+# Strata Engine Insight Dashboard（Strata 引擎洞察面板）
 
-> **中文** | English
+> **English** | [中文](README.zh-CN.md)
 
 
 A zero-dependency engine usage insight dashboard for Strata inference engines. Pure Python standard library — no pip install required.
@@ -51,7 +51,7 @@ Web UI with Chart.js charts
 
 1. Clone this repository:
 ```bash
-git clone https://github.com/yourusername/strata-engine-insight-dashboard.git
+git clone https://github.com/Franky965/strata-engine-insight-dashboard.git
 cd strata-engine-insight-dashboard
 ```
 
